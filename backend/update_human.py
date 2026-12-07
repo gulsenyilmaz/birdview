@@ -145,11 +145,12 @@ def add_human_location(human_id, file_path):
 
                 locations.append({
                     "qid": qid,
-                    "relation_type": "traveled_to",
+                    "relation_type": (row.get("relation_type") or "traveled_to").strip(),
                     "start_date": parse_year(row.get("start_date")),
                     "end_date": parse_year(row.get("end_date")),
                     "source_url": row.get("source_url") or "",
-                    "visit_order": int(row["visit_order"]) if row.get("visit_order") else None
+                    "visit_order": int(row["visit_order"]) if row.get("visit_order") else None,
+                    "confidence_score": float(row["confidence_score"]) if row.get("confidence_score") else None
                 })
 
             human.update_locations(locations)
@@ -253,4 +254,4 @@ def clean_double_entry_humans():
 
 
 if __name__ == "__main__":
-    add_human_location(151506,"data/hadrian_notables_wikidata_125_route_with_names.csv")
+    add_human_location(154201,"data/vibia_sabina_notables_locations_with_birth_death.csv")

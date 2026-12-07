@@ -33,8 +33,8 @@ type CountItem = {
 interface BottomTimelineSectionProps {
 
   humanRelations:RelatedHuman[];
-  humanLocations:Location[];
-  humanSelectedDetail:string | null;
+  humanLocations: Location[];
+  museumsOnly: boolean;
   selectedYear: number;
   setSelectedYear: React.Dispatch<React.SetStateAction<number>>;
   activeFullRange: [number, number];
@@ -55,8 +55,6 @@ interface BottomTimelineSectionProps {
   selectedMilitaryEvent: MilitaryEvent | null;
   selectedLocation: Location | null;
 
-  showWorks: boolean;
-  setShowWorks: React.Dispatch<React.SetStateAction<boolean>>;
   showHumans: boolean;
   setShowHumans: React.Dispatch<React.SetStateAction<boolean>>;
   showEventDetails: boolean;
@@ -82,7 +80,7 @@ const BottomTimelineSection: React.FC<BottomTimelineSectionProps> = ({
   filteredHumans,
   humanRelations,
   humanLocations,
-  humanSelectedDetail,
+  museumsOnly,
   // detailMode,
   movements,
   selectedObject,
@@ -92,8 +90,6 @@ const BottomTimelineSection: React.FC<BottomTimelineSectionProps> = ({
   selectedHuman,
   selectedLocation,
 
-  showWorks,
-  setShowWorks,
   showHumans,
   setShowHumans,
   showEvents,
@@ -107,14 +103,18 @@ const BottomTimelineSection: React.FC<BottomTimelineSectionProps> = ({
   militaryEventCounts,
 }) => {
   const [showMovements, setShowMovements] = useState(false);
+  const [showWorks, setShowWorks] = useState(true);
+  const [showCv, setShowCv] = useState(false);
+  const [showRelations, setShowRelations] = useState(false);
   const bottomPanelRef = useRef<HTMLDivElement>(null);
 
 useLayoutEffect(() => {
   const panel = bottomPanelRef.current;
+  const mainContent = panel?.closest<HTMLElement>(".main-content");
   const scrollArea =
     panel?.querySelector<HTMLDivElement>(".timeline-layers-scroll");
 
-  if (!panel || !scrollArea) return;
+  if (!mainContent || !scrollArea) return;
 
   const updateScrollbarWidth = () => {
     const style = getComputedStyle(scrollArea);
@@ -130,7 +130,7 @@ useLayoutEffect(() => {
         borderWidth
     );
 
-    panel.style.setProperty(
+    mainContent.style.setProperty(
       "--timeline-scrollbar-width",
       `${scrollbarWidth}px`
     );
@@ -141,10 +141,14 @@ useLayoutEffect(() => {
   const observer = new ResizeObserver(updateScrollbarWidth);
   observer.observe(scrollArea);
 
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    mainContent.style.removeProperty("--timeline-scrollbar-width");
+  };
 }, []);
 
   const layers = useMemo<LayerConfig[]>(() => {
+    if (museumsOnly) return [];
      const result: LayerConfig[] = [];
 
     if (selectedHuman) {
@@ -161,23 +165,32 @@ useLayoutEffect(() => {
           binAggregation: "sum",
         });
       }
-      if (humanSelectedDetail !== null) {
-        result.push({
-          id: "relations",
+      result.push(
+        {
+          id: `cv-${selectedHuman.id}`,
+          type: "cv-bar",
+          scope: "detail",
+          label: "CV",
+          color: getLayerColor("CV"),
+          show: showCv,
+          setShow: setShowCv,
+          objectColor: getColorForRelationTypeString,
+          data: humanLocations,
+          onSelect: setSelectedObject,
+        },
+        {
+          id: `relations-${selectedHuman.id}`,
           type: "bar",
           scope: "detail",
-          label: humanSelectedDetail,
+          label: "RELATIONS",
           color: getLayerColor("RELATIONS"),
-          show: showHumans,
-          setShow: setShowHumans,
+          show: showRelations,
+          setShow: setShowRelations,
           objectColor: getColorForRelationTypeString,
-          data:
-            humanSelectedDetail === "CV"
-              ? humanLocations
-              : humanRelations,
+          data: humanRelations,
           onSelect: setSelectedObject,
-        });
-      }
+        }
+      );
     }
 
     if (!selectedHuman) {
@@ -258,8 +271,9 @@ useLayoutEffect(() => {
     return result;
   }, [
     selectedHuman, workCounts, humanAliveCounts, militaryEventCounts,
-    movements, humanRelations, humanLocations,
-    showWorks, showHumans, showEvents,showMovements,humanSelectedDetail
+    movements, humanRelations, humanLocations, museumsOnly, setSelectedObject,
+    showWorks, showHumans, showEvents, showMovements, showCv, showRelations,
+    setShowHumans, setShowEvents,
   ]);
 
   return (
@@ -268,6 +282,7 @@ useLayoutEffect(() => {
     <div className={`bottom-panel-slot ${
             selectedObject ?"squeezed" : ""
         }`}
+        style={museumsOnly ? { display: "none" } : undefined}
         >
           
       <div className={`bottom-worklist-panel ${
@@ -276,7 +291,7 @@ useLayoutEffect(() => {
         selectedLocation ? "open" : "hide"
       }`}>
         <ContentTrack selectedYear={selectedYear} windowRange={windowRange}>
-          {selectedHuman && <WorkList filteredWorks={filteredWorks} />}
+          {selectedHuman && showWorks && <WorkList filteredWorks={filteredWorks} />}
           {selectedMilitaryEvent && (
             <MilitaryEventDetail
               selectedYear={selectedYear}

@@ -1,10 +1,10 @@
 
 import { ArcLayer } from "@deck.gl/layers";
 
-import type { Location } from "../entities/Location";
+import type { Location } from "../../../entities/Location";
 import AnimatedArcLayer from "./AnimatedArcLayer";
 
-import { getColorForRelationType } from "../utils/colorUtils";
+import { getColorForRelationType } from "../../../utils/colorUtils";
 
 
 type MovementLocation = Location & {
@@ -150,12 +150,6 @@ export function createHumanMovementLayers({
   const humanMoves = createHumanMoves(humanLocations);
 
 
-  // Seçili yıldan önceki tüm hareketler.
-  const previousMoves = humanMoves.filter(
-    move => move.year < selectedYear
-  );
-
-
   // Yalnızca seçili yıldaki hareketler.
   const currentYearMoves = humanMoves.filter(
     move => move.year === selectedYear
@@ -173,26 +167,14 @@ export function createHumanMovementLayers({
   );
 
 
-  // Geçmiş yıllar + bu yıl tamamlanan hareketler.
-  const visibleMoves = [
-    ...previousMoves,
-    ...completedMoves
-  ];
-
-
-  /*
-   * GEÇMİŞ ROTALAR
-   *
-   * Daha belirgin mor tonları.
-   * Tamamlanmış hareketler sabit kalır.
-   */
-  if (visibleMoves.length > 0) {
+  // Seçili yılda animasyonu tamamlanan rotalar.
+  if (completedMoves.length > 0) {
 
     layers.push(
       new ArcLayer<HumanMove>({
         id: "human-movement-arc-layer",
 
-        data: visibleMoves,
+        data: completedMoves,
 
         getSourcePosition: move => [
           move.from.loc_lon,

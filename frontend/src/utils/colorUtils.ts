@@ -159,7 +159,7 @@ export const getColorForRelationType = (
       return [55, 138, 221, opacity];    // blue-400 — #378ADD
 
     case 'work_location':
-      return [186, 117, 23, opacity];    // amber-400 — #BA7517 rgb(186, 117, 23)
+      return [23, 186, 88, opacity];    // amber-400 — #22ba17 rgb(23, 186, 88)
 
     case 'has_works_in':
       return [93, 202, 165, opacity];    // teal-200 — #5DCAA5 rgb(93, 202, 165)
@@ -174,6 +174,12 @@ export const getColorForRelationType = (
     case 'father':
       return [55, 138, 221, opacity];    // blue-400 — #378ADD
 
+    case 'adoptive_father':
+      return [33, 86, 140, opacity];    // blue-600 — #21568c
+    
+    case 'guardian':
+      return [92, 33, 140, opacity];    // purple-600 — #5c218c
+
     case 'mother':
       return [212, 83, 126, opacity];    // pink-400 — #D4537E
 
@@ -182,6 +188,9 @@ export const getColorForRelationType = (
 
     case 'child':
       return [99, 153, 34, opacity];     // green-400 — #639922
+
+    case 'adopted_child':
+      return [61, 93, 22, opacity];     // green-400 — #3d5d16
 
     case 'sibling':
       return [239, 159, 39, opacity];    // amber-200 — #EF9F27

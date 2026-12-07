@@ -11,7 +11,8 @@ class HumanLocation(BaseEntity):
         "start_date", 
         "end_date",
         "source_url",
-        "visit_order"
+        "visit_order",
+        "confidence_score"
     ]
 
 

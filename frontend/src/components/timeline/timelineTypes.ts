@@ -49,6 +49,8 @@ export interface TimelineBarItem {
   birth_date?: number | null;
   death_date?: number | null;
 
+  confidence_score?: number | null;
+
   /*
    * Objelerin başka alanları olabilir.
    *
@@ -119,6 +121,26 @@ export interface BarLayerConfig
   ) => void;
 }
 
+/* ============================================================
+   CV-BAR LAYER
+============================================================ */
+
+export interface CVBarLayerConfig
+  extends BaseLayerConfig {
+  type: "cv-bar";
+
+  data: TimelineBarItem[];
+
+  objectColor?: (
+    label: string
+  ) => string;
+
+  onSelect?: (
+    item: any
+  ) => void;
+}
+
+
 
 /* ============================================================
    LAYER
@@ -134,7 +156,8 @@ export interface BarLayerConfig
 
 export type LayerConfig =
   | HistogramLayerConfig
-  | BarLayerConfig;
+  | BarLayerConfig
+  | CVBarLayerConfig;
 
 
 /* ============================================================

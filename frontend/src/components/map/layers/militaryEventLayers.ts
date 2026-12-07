@@ -1,7 +1,7 @@
 import { ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { CollisionFilterExtension } from "@deck.gl/extensions";
 import type { CollisionFilterExtensionProps } from "@deck.gl/extensions";
-import type { MilitaryEvent } from "../entities/MilitaryEvent";
+import type { MilitaryEvent } from "../../../entities/MilitaryEvent";
 import type { Color } from "@deck.gl/core";
 import { scaleLog, scaleLinear, scaleSqrt } from "d3-scale";
 
@@ -96,12 +96,18 @@ export function createMilitaryEventLayers({
     radiusUnits: "meters"
   });
 
+  const labeledEvents = militaryEvents.filter(
+    me => me.name.length > 0 && me.depth_level <= Math.floor(zoom) &&
+      (!me.end_date || me.end_date >= selectedYear)
+  );
+  if (labeledEvents.length === 0) {
+    return [militaryEventLayer];
+  }
+
   const militaryEventTextLayer =
     new TextLayer<MilitaryEvent, CollisionFilterExtensionProps<MilitaryEvent>>({
       id: "military_events-layer1",
-      data: militaryEvents.filter(
-        me => me.depth_level <= Math.floor(zoom) && (!me.end_date || me.end_date >= selectedYear)
-      ),
+      data: labeledEvents,
       characterSet: "auto",
       fontSettings: { buffer: 8, sdf: true },
       getText: d => d.name.toLocaleUpperCase(),

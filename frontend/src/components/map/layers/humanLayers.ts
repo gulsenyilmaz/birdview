@@ -1,8 +1,8 @@
 import { ArcLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { CollisionFilterExtension } from "@deck.gl/extensions";
 import type { CollisionFilterExtensionProps } from "@deck.gl/extensions";
-import type { Enriched } from "../entities/HumanVisual";
-import type { Human } from "../entities/Human";
+import type { Enriched } from "../../../entities/HumanVisual";
+import type { Human } from "../../../entities/Human";
 
 type HumanEnriched = Enriched<Human>;
 
@@ -63,7 +63,7 @@ export function createHumanLayers({
     
   }
 
-  if (selectedLayerType === "text") {
+  if (selectedLayerType === "text" && processedHumans.length > 0) {
 
     layers.push(
       new TextLayer<HumanEnriched, CollisionFilterExtensionProps<HumanEnriched>>({

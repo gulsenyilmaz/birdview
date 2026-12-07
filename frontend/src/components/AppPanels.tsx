@@ -1,3 +1,4 @@
+
 import Dashboard from "./general_panels/Dashboard";
 import DescriptionBanner from "./general_panels/DescriptionBanner";
 import DetailBox from "./detail_panels/DetailBox";
@@ -20,7 +21,7 @@ import type { MilitaryEvent } from "../entities/MilitaryEvent";
 import type { Collection } from "../entities/Collection";
 
 import type { SelectedObject } from "../hooks/useAppSelection";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 interface AppPanelsProps {
   selectedYear: number;
@@ -42,7 +43,6 @@ interface AppPanelsProps {
  
   setHumanLocations: React.Dispatch<React.SetStateAction<Location[]>>;
   setHumanRelations: React.Dispatch<React.SetStateAction<RelatedHuman[]>>;
-  setHumanSelectedDetail: React.Dispatch<React.SetStateAction<string | null>>;
   selectedOccupation: Occupation | null;
   selectedGender: Gender | null;
   selectedNationality: Nationality | null;
@@ -52,8 +52,6 @@ interface AppPanelsProps {
   setSelectedGender: React.Dispatch<React.SetStateAction<Gender | null>>;
   setSelectedNationality: React.Dispatch<React.SetStateAction<Nationality | null>>;
   setSelectedCollection: React.Dispatch<React.SetStateAction<Collection | null>>;
-  setShowWorks:(obj: boolean) => void;
-  hasWorks: boolean;
   backendUrl: string;
   movements: Movement[];
   setMovements: React.Dispatch<React.SetStateAction<Movement[]>>;
@@ -81,7 +79,6 @@ const AppPanels: React.FC<AppPanelsProps> = ({
   selectedMovement,
   setHumanLocations,
   setHumanRelations,
-  setHumanSelectedDetail,
   selectedOccupation,
   selectedGender,
   selectedNationality,
@@ -90,8 +87,6 @@ const AppPanels: React.FC<AppPanelsProps> = ({
   setSelectedGender,
   setSelectedNationality,
   setSelectedCollection,
-  setShowWorks,
-  hasWorks,
   backendUrl,
   movements,
   setMovements,
@@ -122,7 +117,41 @@ const AppPanels: React.FC<AppPanelsProps> = ({
     }
   };
 
-   const [dashboardMode, setDashboardMode] = useState(false);
+  const [dashboardMode, setDashboardMode] = useState(false);
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [minYear, maxYear] = windowRange;
+
+  const handleTogglePlayback = () => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      return;
+    }
+
+    if (minYear >= maxYear) return;
+
+    // Son yılda Play'e basılırsa görünür aralığın başından başla.
+    if (selectedYear < minYear || selectedYear >= maxYear) {
+      setSelectedYear(minYear);
+    }
+
+    setIsPlaying(true);
+  };
+
+useEffect(() => {
+  if (!isPlaying) return;
+
+  if (selectedYear < minYear || selectedYear >= maxYear) {
+    setIsPlaying(false);
+    return;
+  }
+
+  const timer = window.setTimeout(() => {
+    setSelectedYear(Math.min(selectedYear + 1, maxYear));
+  }, 2500);
+
+  return () => window.clearTimeout(timer);
+}, [isPlaying, selectedYear, minYear, maxYear, setSelectedYear]);
 
   return (
     <>
@@ -176,15 +205,15 @@ const AppPanels: React.FC<AppPanelsProps> = ({
           selectedYear={selectedYear}
           detailMode={detailMode}
           setDetailMode={setDetailMode}
+          isPlaying={isPlaying}
+          onTogglePlayback={handleTogglePlayback}
         >
           {selectedHuman && (
             <PersonBox
+              key={selectedHuman.id}
               person={selectedHuman}
               setHumanLocations={setHumanLocations}
               setHumanRelations={setHumanRelations}
-              setHumanSelectedDetail ={setHumanSelectedDetail}
-              setShowWorks={setShowWorks}
-              hasWorks={hasWorks}
               setManualMode={setManualMode}
             />
           )}

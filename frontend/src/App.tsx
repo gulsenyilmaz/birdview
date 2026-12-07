@@ -2,7 +2,8 @@ import "./App.css"; // Import your CSS file
 import LoadingOverlay from './components/LoadingOverlay'
 import { useEffect, useState, useMemo } from "react";
 
-import type { RelatedHuman } from "./entities/RelatedHuman";
+import { getRelationshipFilterKey, type RelatedHuman } from "./entities/RelatedHuman";
+import { getCvLocationFilterKey } from "./entities/Location";
 import type { Movement } from "./entities/Movement";
 import type { Nationality } from "./entities/Nationality";
 import type { Gender } from "./entities/Gender";
@@ -20,6 +21,7 @@ import BottomTimelineSection from "./components/BottomTimelineSection";
 import AppPanels from "./components/AppPanels";
 import MapScene from "./components/map/MapScene";
 
+const noHiddenLegendTypes: ReadonlySet<string> = new Set();
 
 function App() {
   
@@ -28,7 +30,7 @@ function App() {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
   
 
-  const [selectedYear, setSelectedYear] = useState<number>(1600);
+  const [selectedYear, setSelectedYear] = useState<number>(100);
   const [selectedObject, setSelectedObject] = useState<SelectedObject>(null);
   const detailMode = !!selectedObject;
   
@@ -42,13 +44,14 @@ function App() {
   const [windowRange, setWindowRange] = useState<[number, number]>(defaultWindowRange);
   const [movements, setMovements] = useState<Movement[]>([]); 
   const [humanRelations, setHumanRelations] = useState<RelatedHuman[]>([]);
-  const [humanSelectedDetail, setHumanSelectedDetail] = useState<string | null>(null);
+  const [hiddenLegendTypesByPerson, setHiddenLegendTypesByPerson] = useState(
+    () => new Map<number, ReadonlySet<string>>()
+  );
   
 
   const [showHumans, setShowHumans] = useState(true);
   const [showEvents, setShowEvents] = useState(false);
   const [showEventDetails, setShowEventDetails] = useState(false);
-  const [showWorks, setShowWorks] = useState(true);
   // const [showDisasters, setShowDisasters] = useState(false);
 
 
@@ -64,6 +67,41 @@ function App() {
   } = useAppSelection(
     selectedObject
   );
+  const museumsOnly = selectedHuman != null && humanLocations.some(
+    location => location.relationship_type_name === "has_works_in"
+  );
+  const selectedHumanId = selectedHuman?.id;
+  const hiddenLegendTypes = (selectedHumanId == null
+    ? undefined
+    : hiddenLegendTypesByPerson.get(selectedHumanId)) ?? noHiddenLegendTypes;
+  const visibleHumanRelations = useMemo(() => {
+    if (!hiddenLegendTypes.size) return humanRelations;
+    return humanRelations.filter(relation => !hiddenLegendTypes.has(getRelationshipFilterKey(
+      relation.relationship_category_name, relation.relationship_type_name
+    )));
+  }, [humanRelations, hiddenLegendTypes]);
+  const visibleHumanLocations = useMemo(() => {
+    if (museumsOnly || !hiddenLegendTypes.size) return humanLocations;
+    return humanLocations.filter(location => !hiddenLegendTypes.has(getCvLocationFilterKey(
+      location.relationship_type_name
+    )));
+  }, [humanLocations, hiddenLegendTypes, museumsOnly]);
+
+  const toggleLegendTypes = (keys: readonly string[]) => {
+    if (selectedHumanId == null) return;
+    setHiddenLegendTypesByPerson(previous => {
+      const next = new Map(previous);
+      const hidden = new Set(previous.get(selectedHumanId));
+      const show = keys.some(key => hidden.has(key));
+      for (const key of keys) {
+        if (show) hidden.delete(key);
+        else hidden.add(key);
+      }
+      if (hidden.size) next.set(selectedHumanId, hidden);
+      else next.delete(selectedHumanId);
+      return next;
+    });
+  };
 
   const humanLayer = useHumanLayer({
     active: showHumans, // şimdilik hep açık
@@ -119,18 +157,15 @@ function App() {
 
     } else if (selectedHuman) {
 
-      setShowWorks(true);
       nextRange = humanLayer.fullRange;
       
     } else if (selectedLocation) {
 
-      setShowWorks(false);
       setShowHumans(true);
       nextRange = humanLayer.fullRange;
 
     } else if (selectedMilitaryEvent) {
 
-      setShowWorks(false);
       setShowEventDetails(true);
       nextRange = militaryLayer.fullRange;
 
@@ -144,7 +179,6 @@ function App() {
     }
     else if (selectedOccupation || selectedGender || selectedNationality || selectedCollection) {
 
-      setShowWorks(false);
       setShowHumans(true);
       nextRange = humanLayer.fullRange;
 
@@ -187,18 +221,23 @@ function App() {
 
             <div className="map-shell">
               <MapScene
-                humanLocations={humanLocations}
+                humanLocations={visibleHumanLocations}
                 humans={humanLayer.filteredHumans}
                 militaryEvents={militaryLayer.filteredMilitaryEvents}
-                // works={workLayer.filteredWorks}
-                humanRelations={humanRelations}
+                humanRelations={visibleHumanRelations}
+                legend={selectedHuman && !museumsOnly ? {
+                  relations: humanRelations,
+                  locations: humanLocations,
+                  hiddenTypes: hiddenLegendTypes,
+                  onToggleTypes: toggleLegendTypes,
+                } : undefined}
                 selectedYear={selectedYear}
                 setSelectedObject={setSelectedObject}
                 selectedObject={selectedObject}
                 detailMode={detailMode}
-                showEvents={showEvents}
-                showHumans={showHumans}
-                showWorks={showWorks}
+                showEvents={showEvents && !museumsOnly}
+                showHumans={showHumans && !museumsOnly}
+                museumsOnly={museumsOnly}
                 manualMode={manualMode}
                 setManualMode={setManualMode}
               />
@@ -215,7 +254,6 @@ function App() {
               setDetailMode={(value) => {
                 if (!value) {
                   setShowHumans(true);
-                  setShowWorks(false);
                   setSelectedObject(null);
                 }
               }}
@@ -228,7 +266,6 @@ function App() {
               selectedMovement={selectedMovement}
               setHumanLocations={setHumanLocations}
               setHumanRelations={setHumanRelations}
-              setHumanSelectedDetail = {setHumanSelectedDetail}
               selectedOccupation={selectedOccupation}
               selectedGender={selectedGender}
               selectedNationality={selectedNationality}
@@ -237,8 +274,6 @@ function App() {
               setSelectedGender={setSelectedGender}
               setSelectedNationality={setSelectedNationality}
               setSelectedCollection={setSelectedCollection}
-              setShowWorks={setShowWorks}
-              hasWorks={workLayer.workCounts.length > 0}
               backendUrl={backendUrl}
               movements={movements}
               setMovements={setMovements}
@@ -254,9 +289,9 @@ function App() {
               windowRange={windowRange}
               setWindowRange={setWindowRange}
               // detailMode={detailMode}
-              humanRelations={humanRelations}
-              humanLocations={humanLocations}
-              humanSelectedDetail={humanSelectedDetail}
+              humanRelations={visibleHumanRelations}
+              humanLocations={visibleHumanLocations}
+              museumsOnly={museumsOnly}
               movements={movements}
               selectedObject={selectedObject}
               setSelectedObject={setSelectedObject}
@@ -265,8 +300,6 @@ function App() {
               selectedHuman={selectedHuman}
               selectedLocation={selectedLocation}
               filteredHumans={humanLayer.filteredHumans}
-              showWorks={showWorks}
-              setShowWorks={setShowWorks}
               showHumans={showHumans}
               setShowHumans={setShowHumans}
               showEvents={showEvents}

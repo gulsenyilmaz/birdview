@@ -1,22 +1,15 @@
-import React, { useState, useEffect} from 'react';
+import React, { useState, useEffect, useMemo} from 'react';
 import type { Human } from "../../entities/Human";
 import type { RelatedHuman } from "../../entities/RelatedHuman";
 import type { Location } from "../../entities/Location";
-// import Legend from "../Legend";
-// import { getColorForRelationTypeString } from "../../utils/colorUtils";
+import { resolvePersonImage } from "../../utils/personImage";
 import './PersonBox.css';
-// import { resolveCommonsThumb } from "../../utils/commons"
 
 interface PersonBoxProps {
-  person:Human;
-  hasWorks:boolean;
-  setHumanLocations: (arr: Location[]) => void;
-  setHumanRelations:(arr: RelatedHuman[]) => void;
-  setHumanSelectedDetail:(str:string | null) => void;
-//   setSelectedObjectThumbnail: (str:string | null) => void;
-  setShowWorks:(obj: boolean) => void;
-  setManualMode:(obj: boolean) => void
-  
+  person: Human;
+  setHumanLocations: (locations: Location[]) => void;
+  setHumanRelations: (relations: RelatedHuman[]) => void;
+  setManualMode: (manual: boolean) => void;
 }
 
 interface PersonDetails {
@@ -28,191 +21,58 @@ interface PersonDetails {
   collections: string[];
   citizenships: string[];
   locations: Location[];
-  family: RelatedHuman[];
-  professional: RelatedHuman[];
-  intellectual: RelatedHuman[];
-  social: RelatedHuman[];
-  political: RelatedHuman[];
+  relations: RelatedHuman[];
   nationality: string;
   gender: string;
 }
 
-const PersonBox: React.FC<PersonBoxProps> = ({person, setHumanLocations, setHumanRelations, setHumanSelectedDetail, setShowWorks, hasWorks,setManualMode}) => {
-
+const PersonBox: React.FC<PersonBoxProps> = ({
+    person, setHumanLocations, setHumanRelations, setManualMode,
+}) => {
     const backendUrl = import.meta.env.VITE_BACKEND_URL;
     const [personDetails, setPersonDetails] = useState<PersonDetails | null>(null);
-    const [cv_locations, setCvLocations] = useState<Location[]>([]);
-    const [museums, setMuseums] = useState<Location[]>([]);
-    const [family, setFamily] = useState<RelatedHuman[]>([]);
-    const [professional, setProfessional] = useState<RelatedHuman[]>([]);
-    // const [intellectual, setIntellectual] = useState<RelatedHuman[]>([]);
-    // const [social, setSocial] = useState<RelatedHuman[]>([]);
-    // const [political, setPolitical] = useState<RelatedHuman[]>([]);    
-    // const [uniqueTypes, setUniqueTypes] = useState<string[]>([]);
-   
-    const [selectedTab, setSelectedTab] = useState<"cv" | "family"| "professional"| "museums"| "works" | null>("cv");
-    const [fallbackImage, setFallbackImage] = useState<string | null>(null);
+    const [showMuseums, setShowMuseums] = useState(false);
+    const [portraitUrl, setPortraitUrl] = useState<string | null>(null);
     const [isUpdating, setIsUpdating] = useState(false);
     const [updateError, setUpdateError] = useState<string | null>(null);
 
+    const { cv_locations, museums } = useMemo(() => {
+        const locations = personDetails?.locations ?? [];
+        return {
+            cv_locations: locations.filter(location => location.relationship_type_name !== "has_works_in"),
+            museums: locations.filter(location => location.relationship_type_name === "has_works_in"),
+        };
+    }, [personDetails]);
 
     useEffect(() => {
-        if(!isUpdating) {
-            if (person) {
-                fetch(`${backendUrl}/person/${person.id}`)
-                    .then(res => res.json())
-                    .then(data => {
-                        console.log("setPersonDetails", data);
-                        setPersonDetails(data);
+        if (isUpdating) return;
+        let active = true;
+        setPortraitUrl(null);
 
-                        const locations: Location[] = data.locations ?? [];
+        fetch(`${backendUrl}/person/${person.id}`)
+            .then(res => res.json())
+            .then((data: PersonDetails) => {
+                if (!active) return;
+                setPersonDetails(data);
+                if (!data.locations?.some(location => location.relationship_type_name === "has_works_in")) {
+                    setShowMuseums(false);
+                }
+                void resolvePersonImage(person.name, data.img_url).then(url => {
+                    if (active) setPortraitUrl(url);
+                });
+            });
 
-                        setCvLocations(
-                            locations.filter(
-                                location => location.relationship_type_name !== "has_works_in"
-                            )
-                        );
-
-                        setFamily(data.family ?? []);
-                        setProfessional(data.professional ?? []);
-
-                        setMuseums(
-                            locations.filter(
-                                location => location.relationship_type_name === "has_works_in"
-                            )
-                        );
-                        
-                        // setIntellectual(data.intellectual);
-                        // setSocial(data.social);
-                        // setPolitical(data.political);
-
-                        // setUniqueTypes( Array.from(
-                        //     new Set(
-                        //         cv_locs.map(l => l.relationship_type_name)
-                        //     )
-                        // ))
-                        
-                        // setSelectedObjectThumbnail(data.img_url);
-                        if (!data.img_url) {
-                            getWikipediaImage(person.name).then(setFallbackImage);
-                        }
-                    })
-            }
-        }
-    }, [person, isUpdating]);
-
-
-    // useEffect(() => {
-    //     (async () => {
-    //         if (!personDetails?.img_url) { 
-    //             // setSelectedObjectThumbnail(null); 
-    //             return; 
-    //         }
-                
-    //             const url = await resolveCommonsThumb(personDetails.img_url, 256);
-
-                
-    //             // setSelectedObjectThumbnail(url);
-    //     })();
-    // }, [personDetails]);
-
+        return () => { active = false; };
+    }, [backendUrl, person.id, person.name, isUpdating]);
 
     useEffect(() => {
-        setHumanSelectedDetail(null);
+        setHumanRelations(showMuseums ? [] : personDetails?.relations ?? []);
+    }, [showMuseums, personDetails, setHumanRelations]);
 
-        if (selectedTab=="cv") {
-            setManualMode(false)
-            setHumanRelations([]);
-            setHumanLocations(cv_locations);
-            setShowWorks(false);
-            setHumanSelectedDetail("CV");
-            
-            // setUniqueTypes( Array.from(
-            //     new Set(
-            //         cv_locations.map(l => l.relationship_type_name)
-            //     )
-            // ))
-           
-         }
-         else if(selectedTab=="family"){
-            setManualMode(false);
-            setHumanLocations([]);
-            setHumanRelations(family);
-            setShowWorks(false);
-            setHumanSelectedDetail("FAMILY");
-            
-
-            // setUniqueTypes( Array.from(
-            //     new Set(
-            //         family.map(l => l.relationship_type_name)
-            //     )
-            // ))
-         }
-         else if(selectedTab=="professional"){
-            
-            setManualMode(false);
-            setHumanLocations([]);
-            setHumanRelations(professional)
-            setShowWorks(false);
-            setHumanSelectedDetail("PROFESSIONAL LIFE");
-            
-            // setUniqueTypes( Array.from(
-            //     new Set(
-            //         professional.map(l => l.relationship_type_name)
-            //     )
-            // ))
-         }
-         else if(selectedTab=="museums"){
-            setManualMode(false)
-            setHumanRelations([]);
-            setHumanLocations(museums);
-            setShowWorks(false);
-            setHumanSelectedDetail(null);
-            // setUniqueTypes( Array.from(
-            //     new Set(
-            //         museums.map(l => l.relationship_type_name)
-            //     )
-            // ))
-         }
-         else if(selectedTab=="works"){
-            setManualMode(false)
-            setHumanRelations([]);
-            setHumanLocations([]);
-            setShowWorks(true);
-            setHumanSelectedDetail(null);
-            // setUniqueTypes( Array.from(
-            //     new Set(
-            //         museums.map(l => l.relationship_type_name)
-            //     )
-            // ))
-         }
-         else{
-            setHumanLocations([]);
-         }
-
-    }, [
-            selectedTab,
-            cv_locations,
-            family,
-            professional,
-            museums,
-            setManualMode,
-            setHumanRelations,
-            setHumanLocations,
-            setShowWorks,
-            setHumanSelectedDetail,
-            ]);
-
-
-   async function getWikipediaImage(title: string, lang: string = "en") {
-        const response = await fetch(
-            `https://${lang}.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=pageimages&format=json&pithumbsize=500&origin=*`
-        );
-        const data = await response.json();
-        const pages = data.query.pages;
-        const page = Object.values(pages)[0] as any;
-        return page?.thumbnail?.source || null;
-    }
+    useEffect(() => {
+        setManualMode(false);
+        setHumanLocations(showMuseums ? museums : cv_locations);
+    }, [showMuseums, museums, cv_locations, setManualMode, setHumanLocations]);
 
     const handleUpdatePersonDetails = async () => {
       if (!person) return;
@@ -257,9 +117,9 @@ const PersonBox: React.FC<PersonBoxProps> = ({person, setHumanLocations, setHuma
                 <div className="person-id-card">
                    
                     <div className="person-portrait">
-                    {personDetails.img_url || fallbackImage ? (
+                    {portraitUrl ? (
                         <img
-                        src={personDetails.img_url || fallbackImage!}
+                        src={portraitUrl}
                         alt={`${person.name} portrait`}
                         className="portrait"
                         />
@@ -311,50 +171,19 @@ const PersonBox: React.FC<PersonBoxProps> = ({person, setHumanLocations, setHuma
                     )}
                 </div>
                         
-                <div className="tab-buttons">
-                    <button
-                        className={selectedTab === "cv" ? "active" : ""}
-                        onClick={() => setSelectedTab("cv")}
-                    >
-                        Curriculum Vitae
-                    </button>
-                    <button
-                        className={selectedTab === "family" ? "active" : ""}
-                        onClick={() => setSelectedTab("family")}
-                    >
-                        Family
-                    </button>
-                    <button
-                        className={selectedTab === "professional" ? "active" : ""}
-                        onClick={() => setSelectedTab("professional")}
-                    >
-                        Professional Life
-                    </button>
-                    {museums.length>0 && (
-                        <>
+                {museums.length > 0 && (
+                    <div className="tab-buttons">
                         <button
-                            className={selectedTab === "museums" ? "active" : ""}
-                            onClick={() => setSelectedTab("museums")}
+                            type="button"
+                            className={showMuseums ? "active" : ""}
+                            aria-pressed={showMuseums}
+                            onClick={() => setShowMuseums(show => !show)}
                         >
                             Museums
-                        </button></>
-                    )}
-                    
-                        
-                </div>
-
-                {hasWorks && (
-                <div className="tab-buttons">
-                    <button
-                        className={selectedTab === "works" ? "active" : ""}
-                        onClick={() => setSelectedTab("works")}
-                    >
-                        WORKS
-                    </button>
-                </div>
+                        </button>
+                    </div>
                 )}
-                    
-                
+
                 <div className="admin-tools">
                     <a
                         href={`https://www.wikidata.org/wiki/${person.qid}`}

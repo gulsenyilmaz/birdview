@@ -19,6 +19,8 @@
 }
 
 .main-content {
+  --timeline-panel-padding: 0.5rem;
+  --layer-picker-width: min(120px, 38vw);
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -249,7 +251,7 @@
   right: 0;
   bottom: 0.5dvh;
 
-  padding: .5rem;
+  padding: var(--timeline-panel-padding);
 
   width: 100dvw;
   height: auto;

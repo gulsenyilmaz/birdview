@@ -105,24 +105,13 @@ const TimelineCanvas: React.FC<TimelineCanvasProps> = ({
      SHARED X SCALE
   ========================================================== */
 
-  const xScale =
-    useMemo<TimelineXScale>(() => {
-      return d3
-        .scaleLinear()
-        .domain([
-          minYear,
-          maxYear,
-        ])
-        .range([
-          0,
-          chartWidth,
-        ])
-        .clamp(true);
-    }, [
-      minYear,
-      maxYear,
-      chartWidth,
-    ]);
+  const xScale = useMemo<TimelineXScale>(() => {
+  return d3
+    .scaleLinear()
+    .domain([minYear, maxYear + 1])
+    .range([0, chartWidth])
+    .clamp(true);
+}, [minYear, maxYear, chartWidth]);
 
   /* ==========================================================
      YEAR STEP

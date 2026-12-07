@@ -245,30 +245,33 @@ const BarLayer: React.FC<BarLayerProps> = ({
              Label
           ------------------------------------------ */
 
-          const labelStart =
-            data.start_date ??
-            data.birth_date ??
-            "?";
+          // const labelStart =
+          //   data.start_date ??
+          //   data.birth_date ??
+          //   "?";
 
-          const labelEnd =
-            data.end_date ??
-            data.death_date ??
-            "?";
+          // const labelEnd =
+          //   data.end_date ??
+          //   data.death_date ??
+          //   "?";
 
           const label = [
             data.name,
             data.relationship_type_name,
-            `${labelStart} – ${labelEnd}`,
+            // `${labelStart} – ${labelEnd}`,
           ]
             .filter(Boolean)
             .join(" ");
 
           return (
             <g
-              key={
-                data.id ??
-                `${layer.id}-${index}`
-              }
+              key={JSON.stringify([
+                "bar-layer",
+                layer.id,
+                data.relationship_type_name ?? null,
+                data.id == null ? "index" : "id",
+                data.id ?? index,
+              ])}
               className={
                 layer.onSelect
                   ? "bar-item clickable"

@@ -1,5 +1,5 @@
 import { ScatterplotLayer } from "@deck.gl/layers";
-import type { Work } from "../entities/Work";
+import type { Work } from "../../../entities/Work";
 
 export function createWorkLayers(works: Work[]) {
   return [

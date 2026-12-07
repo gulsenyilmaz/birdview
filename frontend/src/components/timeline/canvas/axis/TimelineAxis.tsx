@@ -446,6 +446,8 @@ const TimelineAxis: React.FC<TimelineAxisProps> = ({
   ========================================================== */
 
   return (
+
+    
     <svg
       ref={svgRef}
       className="timeline-axis"

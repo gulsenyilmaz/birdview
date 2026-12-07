@@ -230,9 +230,9 @@
 .year-display {
 
   position: absolute;
-  right: -11dvw;
+  right: -16dvw;
   top: 1dvh;
-  width:10dvw;
+  width:15dvw;
   height: 4dvh;
   
 }
@@ -259,3 +259,33 @@
   background-color: #2c2c2a00;
 }
 
+.year-display-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff1dc;
+}
+
+.year-playback-button {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.year-playback-button:hover {
+  background: rgb(255 241 220 / 14%);
+}
+
+.year-playback-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

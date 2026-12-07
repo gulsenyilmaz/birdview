@@ -1,0 +1,105 @@
+.map-legend {
+  position: absolute;
+  z-index: 3400;
+  top: calc(var(--map-settings-top, 10dvh + 8px) + 40px);
+  right: var(--timeline-panel-padding, 0px);
+  box-sizing: border-box;
+  width: calc(var(--layer-picker-width, 120px) + var(--timeline-scrollbar-width, 0px));
+  max-height: 50dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  color: #37474f;
+  font: 12px/1.4 Arial, sans-serif;
+}
+
+.map-legend-content {
+  box-sizing: border-box;
+  width: var(--layer-picker-width, 120px);
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid #c9cecc;
+  background: rgba(249, 250, 249, 0.373);
+}
+
+.map-legend fieldset {
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.map-legend fieldset:last-child {
+  margin-bottom: 0;
+}
+
+.map-legend legend {
+  padding: 0;
+  color: #505b60;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.map-legend .map-legend-heading {
+  margin: 0 0 5px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: none;
+}
+
+.map-legend-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.map-legend-option input {
+  flex: none;
+  margin: 0;
+  accent-color: #4e7087;
+  cursor: pointer;
+}
+
+.map-legend-type-checkbox {
+  appearance: none;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+}
+
+.map-legend-type-checkbox:checked {
+  background-color: currentColor;
+}
+
+.map-legend-type-checkbox:checked::before {
+  content: "";
+  width: 3px;
+  height: 6px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.map-legend-type-checkbox:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .map-legend-type-checkbox {
+    appearance: auto;
+  }
+
+  .map-legend-type-checkbox:checked::before {
+    content: none;
+  }
+}

@@ -3,6 +3,7 @@ import React from "react";
 import LayerButton from "./button/LayerButton";
 import HistogramLayer from "./renderers/HistogramLayer";
 import BarLayer from "./renderers/BarLayer";
+import CVBarLayer from "./renderers/CVBarLayer";
 
 import type {
   LayerConfig,
@@ -50,6 +51,18 @@ const LayerRow: React.FC<LayerRowProps> = ({
 
         {layer.type === "bar" && (
           <BarLayer
+            layer={layer}
+            chartWidth={chartWidth}
+            minYear={minYear}
+            maxYear={maxYear}
+            selectedYear={selectedYear}
+            xScale={xScale}
+            setSelectedYear={setSelectedYear}
+          />
+        )}
+
+        {layer.type === "cv-bar" && (
+          <CVBarLayer
             layer={layer}
             chartWidth={chartWidth}
             minYear={minYear}

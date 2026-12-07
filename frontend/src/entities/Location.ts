@@ -7,5 +7,10 @@ export interface Location {
   start_date: number;
   end_date: number;
   relationship_type_name: string;
+  visit_order?: number | null;
             
+}
+
+export function getCvLocationFilterKey(type: string): string {
+  return `cv:${type}`;
 }

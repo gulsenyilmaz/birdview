@@ -1,6 +1,46 @@
+import type { Location as HumanLocation } from "../entities/Location";
+
 interface Location {
   lon: number;
   lat: number;
+}
+
+export function findHumanLocationAtYear(
+  locations: readonly HumanLocation[],
+  year: number,
+): HumanLocation | undefined {
+  let bestLocation: HumanLocation | undefined;
+  let bestIsActive = false;
+  let bestYear = -Infinity;
+
+  for (const location of locations) {
+    const start = location.start_date ?? location.end_date;
+    if (
+      location.relationship_type_name === "has_works_in" ||
+      start == null || !Number.isFinite(start) || start > year ||
+      !Number.isFinite(location.loc_lon) || !Number.isFinite(location.loc_lat)
+    ) continue;
+
+    const end = Math.max(start, location.end_date ?? start);
+    const isActive = end >= year;
+    const locationYear = isActive ? start : end;
+    const visitOrder = location.visit_order ?? -Infinity;
+    const bestVisitOrder = bestLocation?.visit_order ?? -Infinity;
+
+    if (
+      (isActive && !bestIsActive) ||
+      (isActive === bestIsActive && (
+        locationYear > bestYear ||
+        (locationYear === bestYear && visitOrder > bestVisitOrder)
+      ))
+    ) {
+      bestLocation = location;
+      bestIsActive = isActive;
+      bestYear = locationYear;
+    }
+  }
+
+  return bestLocation;
 }
 
 interface BoundsResult {

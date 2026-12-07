@@ -355,11 +355,13 @@ class Human(BaseEntity):
                     "start_date": location["start_date"],
                     "end_date": location["end_date"],
                     "source_url": location.get("source_url") or "",
-                    "visit_order": location.get("visit_order")
+                    "visit_order": location.get("visit_order"),
+                    "confidence_score": location.get("confidence_score")
                 })
             else:
                 humanlocation_database_entity.update({
-                    "visit_order": location.get("visit_order")
+                    "visit_order": location.get("visit_order"),
+                    "confidence_score": location.get("confidence_score")
                 })
 
     def update_relatives(self, relatives):

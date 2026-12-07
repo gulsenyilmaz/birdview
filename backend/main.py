@@ -127,6 +127,12 @@ def get_humans(request: Request):
     if human_id:
         base_query += " AND h.id = ?"
         params.append(human_id)
+    else:
+        base_query += """ AND EXISTS (
+                        SELECT 1
+                        FROM human_collection hc
+                        WHERE hc.human_id = h.id
+                    )"""
 
     base_query += """
         ORDER BY city_id, h.birth_date  ASC"""
@@ -230,81 +236,59 @@ def get_person_details(human_id: int):
 
     cur.execute(
         """
-        SELECT l.id, l.name, hlt.name AS relationship_type_name, hl.start_date, hl.end_date, l.lat AS loc_lat, l.lon AS loc_lon, l.qid,hl.visit_order
+        SELECT hl.human_id, l.id, l.name, hlt.name AS relationship_type_name,
+               hl.start_date, hl.end_date, l.lat AS loc_lat, l.lon AS loc_lon,
+               l.qid, hl.visit_order, hl.confidence_score
         FROM human_location AS hl
         JOIN locations AS l ON l.id = hl.location_id
         JOIN human_location_types AS hlt ON hlt.id = hl.relationship_type_id
-        WHERE hl.human_id = ?
-        ORDER BY COALESCE(hl.start_date, hl.end_date) ASC;
+        WHERE hl.human_id = ? OR hl.human_id IN (
+            SELECT related_human_id FROM human_human WHERE human_id = ?
+        )
+        ORDER BY hl.human_id, COALESCE(hl.start_date, hl.end_date), l.id;
     """,
-        (human_id,),
+        (human_id, human_id),
     )
 
-    locs = [dict(row) for row in cur.fetchall()]
-
+    locations_by_human = {}
+    birth_places_by_human = {}
+    for row in cur.fetchall():
+        location = dict(row)
+        location_human_id = location.pop("human_id")
+        locations_by_human.setdefault(location_human_id, []).append(location)
+        if (
+            location["relationship_type_name"] == "birth_place"
+            and location["loc_lat"] is not None
+            and location["loc_lon"] is not None
+        ):
+            birth_places_by_human.setdefault(location_human_id, location)
 
     cur.execute(
         """
-        SELECT h.id, h.name, h.num_of_identifiers, h.qid AS qid, h.birth_date, h.death_date, 
+        SELECT h.id, h.name, h.num_of_identifiers, h.qid AS qid, h.birth_date, h.death_date, h.img_url,
         hrt.name AS relationship_type_name, 
         rc.name AS relationship_category_name,
-        hh.start_date, hh.end_date, 
-        l.lat AS lat, l.lon AS lon
+        hh.start_date, hh.end_date
         FROM human_human AS hh
         JOIN humans AS h ON h.id = hh.related_human_id
         JOIN human_relationship_types AS hrt ON hrt.id = hh.relationship_type_id
-        INNER JOIN relationship_categories rc ON rc.id = hrt.category_id
-        LEFT JOIN human_location hl ON hl.human_id = hh.related_human_id
-        INNER JOIN locations l ON hl.location_id = l.id
-       
-        WHERE 
-            hh.human_id = ?
-            AND hl.relationship_type_id = 4
+        LEFT JOIN relationship_categories rc ON rc.id = hrt.category_id
+        WHERE hh.human_id = ?
         ORDER BY COALESCE(hh.start_date, h.birth_date) ASC;
     """,
         (human_id,),
     )
-    results = cur.fetchall()
-    allowed_categories = {"professional", "intellectual", "social", "political"}
-
-    
-    professional = [dict(row) for row in results if row["relationship_category_name"] in allowed_categories] 
-    intellectual = [dict(row) for row in results if row["relationship_category_name"] == "intellectual"]
-    social = [dict(row) for row in results if row["relationship_category_name"] == "social"]
-    political = [dict(row) for row in results if row["relationship_category_name"] == "political"]
-    family = [dict(row) for row in results if row["relationship_category_name"] == "family"]
-    
-    index = 0
-    for h in family:
-        h["entity_type"] = "human"
-        index += 1
-        h["index"] = index
-    
-    index = 0
-    for h in professional:
-        h["entity_type"] = "human"
-        index += 1
-        h["index"] = index
-
-    index = 0
-    for h in intellectual:
-        h["entity_type"] = "human"
-        index += 1
-        h["index"] = index
-
-    index = 0
-    for h in political:
-        h["entity_type"] = "human"
-        index += 1
-        h["index"] = index
-
-    index = 0
-    for h in social:
-        h["entity_type"] = "human"
-        index += 1
-        h["index"] = index
-            
-            
+    relations = []
+    for index, row in enumerate(cur.fetchall(), start=1):
+        relative = dict(row)
+        relative_id = relative["id"]
+        birth_place = birth_places_by_human.get(relative_id, {})
+        relative["lat"] = birth_place.get("loc_lat")
+        relative["lon"] = birth_place.get("loc_lon")
+        relative["locations"] = locations_by_human.get(relative_id, [])
+        relative["entity_type"] = "human"
+        relative["index"] = index
+        relations.append(relative)
 
     cur.execute(
         """
@@ -363,19 +347,12 @@ def get_person_details(human_id: int):
         "nationality": nationality,
         "img_url": img_url,
         "signature_url": signature_url,
-        "locations": locs,
+        "locations": locations_by_human.get(human_id, []),
         "occupations": occs,
         "movements": movs,
         "collections": colls,
         "citizenships": citizs,
-        
-        "family": family,
-        "professional": professional,
-        "intellectual": intellectual,
-        "social": social,
-        "political": political
-
-
+        "relations": relations,
     }
 
 

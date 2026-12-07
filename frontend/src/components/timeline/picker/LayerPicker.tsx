@@ -35,7 +35,7 @@ const LayerPicker: React.FC<LayerPickerProps> = ({
             </div>
           ) : (
             hiddenLayers.map((layer) => (
-                <div className="timeline-layer-control">
+                <div key={layer.id} className="timeline-layer-control">
                     <LayerButton
                     layerColor={layer.color}
                     layerTypeName={layer.label}

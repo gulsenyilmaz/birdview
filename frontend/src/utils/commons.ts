@@ -30,11 +30,8 @@ export async function resolveCommonsThumb(
   width = 256
 ): Promise<string | null> {
   // 1) Dosya adını çıkar
-  let filename = extractCommonsFilename(input);
+  const filename = extractCommonsFilename(input);
   if (!filename) return null;
-
-  // Bazen en-dash (–) / em-dash (—) sorun çıkarabiliyor; normalize et
-  filename = filename.replace(/\u2013|\u2014/g, "-");
 
   // 2) API çağrısı (redirect ve formatversion=2 ile basitleştirilmiş)
   const title = `File:${filename}`;

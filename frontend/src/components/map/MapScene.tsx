@@ -1,13 +1,14 @@
 import './MapScene.css';
 import React, { useEffect, useState, useMemo } from "react";
 import MapControls from "./MapControls";
+import Legend, { type LegendProps } from "./Legend";
 import type { MapLayerType, MapColorType } from "./MapControls";
 
-import { FlyToInterpolator } from '@deck.gl/core';
+import { FlyToInterpolator, WebMercatorViewport } from '@deck.gl/core';
 
 import { DeckGL } from "@deck.gl/react";
 import maplibregl from 'maplibre-gl';
-import { Map } from 'react-map-gl/maplibre'; 
+import { Map as MapLibreMap } from 'react-map-gl/maplibre';
 import {MapView} from '@deck.gl/core';
 
 import type { Location } from "../../entities/Location";
@@ -16,25 +17,24 @@ import type { RelatedHuman } from "../../entities/RelatedHuman";
 import type { HumanEnriched } from "../../entities/HumanEnriched";
 import type { RelatedHumanEnriched } from "../../entities/RelatedHumanEnriched";
 
-// import type { Work } from "../../entities/Work";
 import type { MilitaryEvent } from "../../entities/MilitaryEvent";
 
 import { isHuman } from "../../utils/typeGuards";
+import { resolvePersonImage } from "../../utils/personImage";
 
-import { createMilitaryEventLayers } from "../../layers/militaryEventLayers";
-import { createHumanLayers } from "../../layers/humanLayers";
-// import { createWorkLayers } from "../../layers/workLayers";
-import { createSelectedHumanLayers } from "../../layers/selectedHumanLayers"
+import { createMilitaryEventLayers } from "./layers/militaryEventLayers";
+import { createHumanLayers } from "./layers/humanLayers";
+import { createSelectedHumanLayers } from "./layers/selectedHumanLayers"
 
 
 
 import { getColorForGender, getColorForAge, getColorForLabel } from "../../utils/colorUtils";
-import { computeBounds, offsetFibonacciPosition } from "../../utils/locationUtils"
+import { computeBounds, findHumanLocationAtYear, offsetFibonacciPosition } from "../../utils/locationUtils"
 
 import {
   createHumanMoves,
   getAnimationState,
-} from "../../layers/humanMovementLayers";
+} from "./layers/humanMovementLayers";
 
 
 
@@ -67,8 +67,8 @@ interface MapSceneProps {
   humanLocations:Location[];
   humans:Human[];
   humanRelations:RelatedHuman[];
+  legend?: LegendProps;
   militaryEvents:MilitaryEvent[];
-  // works:Work[];
   selectedYear:number;
   setSelectedObject: (obj: any) => void;
   selectedObject:any;
@@ -76,7 +76,7 @@ interface MapSceneProps {
   detailMode:Boolean;
   showEvents: boolean;
   showHumans: boolean;
-  showWorks:boolean;
+  museumsOnly: boolean;
   manualMode:boolean;
   setManualMode:(obj: boolean) => void
 }
@@ -85,22 +85,54 @@ const MapScene: React.FC<MapSceneProps> = ({
                                               humanLocations,
                                               humans,
                                               humanRelations,
+                                              legend,
                                               militaryEvents,
-                                              // works,
                                               selectedYear,
                                               setSelectedObject,
                                               selectedObject,
                                               detailMode,
                                               showEvents,
                                               showHumans,
-                                              showWorks,
+                                              museumsOnly,
                                               manualMode,
                                               setManualMode
                                             }) => {
 
   const [viewState, setViewState] = useState(INITIAL_VIEW_STATE); 
+  const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 });
   const [processedHumans, setProcessedHumans] = useState<HumanEnriched[]>([]);
-  const [processedRelatedHumans, setProcessedRelatedHumans] = useState<RelatedHumanEnriched[]>([]);
+  const selectedHuman = isHuman(selectedObject);
+  const positionedRelatedHumans = useMemo(() => {
+    if (!selectedHuman) return [];
+
+    return humanRelations.flatMap(person => {
+      if (person.birth_date > selectedYear) return [];
+
+      const location = findHumanLocationAtYear(person.locations ?? [], selectedYear);
+      const lon = location?.loc_lon ?? person.lon;
+      const lat = location?.loc_lat ?? person.lat;
+      if (lon == null || lat == null || !Number.isFinite(lon) || !Number.isFinite(lat)) return [];
+
+      return [{ ...person, lon, lat }];
+    });
+  }, [selectedHuman, humanRelations, selectedYear]);
+  const [relatedHumanImageUrls, setRelatedHumanImageUrls] = useState<ReadonlyMap<number, string | null>>(() => new Map());
+
+  useEffect(() => {
+    let active = true;
+    const people = new Map(humanRelations.map(person => [person.id, person]));
+
+    void Promise.all(Array.from(people.values(), async person => {
+      const url = await resolvePersonImage(person.name, person.img_url);
+      return [person.id, url] as const;
+    })).then(entries => {
+      if (active) {
+        setRelatedHumanImageUrls(new Map(entries));
+      }
+    });
+
+    return () => { active = false; };
+  }, [humanRelations]);
   
  
   // const [selectedLayerType, setSelectedLayerType] = useState<'arc' | 'text' | 'circle'>('text');
@@ -126,14 +158,6 @@ const MapScene: React.FC<MapSceneProps> = ({
       ),
     [humans, identifierThreshold]
   );
-
-
-  
-
-
-  
-
-
 
 
   useEffect(() => {
@@ -180,37 +204,60 @@ const MapScene: React.FC<MapSceneProps> = ({
 
   }, [showHumans, humans, selectedYear, colorFilterType, viewState.zoom,identifierThreshold]);
 
-  useEffect(() => {
-    if(isHuman(selectedObject)){
-      const enrichedRelatedHumans: RelatedHumanEnriched[] = humanRelations.filter(h => h.birth_date<selectedYear ).map((h) => {
-          const age = (h.death_date && (selectedYear>h.death_date)?h.death_date:selectedYear) - h.birth_date;
-          
-          let [lonOffsetSource, latOffsetSource] = offsetFibonacciPosition(h.lon, h.lat, age*20/viewState.zoom, viewState.zoom, h.index*25 || 0);
-          
-          return {
-            ...h,
-            age,
-            lonOffsetSource,
-            latOffsetSource
-          };
-        });
+  const portraitSize = Math.min(64, 28 + Math.max(0, viewState.zoom - 1) * 8);
+  const processedRelatedHumans = useMemo<RelatedHumanEnriched[]>(() => {
+    if (!positionedRelatedHumans.length) return [];
 
-        setProcessedRelatedHumans(enrichedRelatedHumans);
+    const viewport = new WebMercatorViewport({ ...viewState, ...viewportSize });
+    const portraitPositions = new Map<number, [number, number]>();
+    const occupied: [number, number][] = [];
+    const spacing = portraitSize + 6;
+
+    const orderedPeople = [...positionedRelatedHumans].sort((a, b) => a.id - b.id);
+    for (const person of orderedPeople) {
+      if (portraitPositions.has(person.id) || !relatedHumanImageUrls.get(person.id)) continue;
+
+      const [anchorX, anchorY] = viewport.project([person.lon, person.lat]);
+      if (!Number.isFinite(anchorX) || !Number.isFinite(anchorY)) continue;
+
+      const angle = person.id * Math.PI * (3 - Math.sqrt(5));
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      let distance = 20;
+      let x = anchorX + distance * dx;
+      let y = anchorY + distance * dy;
+
+      while (occupied.some(([otherX, otherY]) =>
+        Math.abs(x - otherX) < spacing && Math.abs(y - otherY) < spacing
+      )) {
+        distance += 8;
+        x = anchorX + distance * dx;
+        y = anchorY + distance * dy;
       }
 
-  }, [selectedObject, humanRelations, selectedYear, viewState.zoom]);
+      const [lon, lat] = viewport.unproject([x, y]);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+
+      occupied.push([x, y]);
+      portraitPositions.set(person.id, [lon, lat]);
+    }
+
+    return positionedRelatedHumans.map(person => {
+      const age = Math.min(selectedYear, person.death_date ?? selectedYear) - person.birth_date;
+      const [lonOffsetSource, latOffsetSource] = portraitPositions.get(person.id) ?? [person.lon, person.lat];
+      return { ...person, age, lonOffsetSource, latOffsetSource };
+    });
+  }, [positionedRelatedHumans, relatedHumanImageUrls, selectedYear, portraitSize, viewState, viewportSize]);
  
   const [animationProgress, setAnimationProgress] = useState(0);
 
-const selectedHuman = isHuman(selectedObject);
-
 const currentYearMoves = useMemo(() => {
-  if (!selectedHuman) return [];
+  if (!selectedHuman || museumsOnly) return [];
 
   return createHumanMoves(humanLocations).filter(
     move => move.year === selectedYear
   );
-}, [selectedHuman, humanLocations, selectedYear]);
+}, [selectedHuman, museumsOnly, humanLocations, selectedYear]);
 
 useEffect(() => {
   setAnimationProgress(0);
@@ -283,7 +330,7 @@ const { currentMove } = getAnimationState(
 
     if (selectedHuman) {
       combinedLocations.push(
-        ...humanRelations.map(h => ({
+        ...positionedRelatedHumans.map(h => ({
           lon: h.lon,
           lat: h.lat,
         })),
@@ -339,7 +386,7 @@ const { currentMove } = getAnimationState(
   currentYearMoves.length,
   selectedHuman,
   humans,
-  humanRelations,
+  positionedRelatedHumans,
   humanLocations,
   militaryEvents,
   detailMode,
@@ -370,18 +417,16 @@ const layers = useMemo(() => {
     );
   }
 
-  // if (showWorks) {
-  //   layersArray.push(...createWorkLayers(works));
-  // }
-
-
   if(isHuman(selectedObject)){
 
     layersArray.push(
       ...createSelectedHumanLayers({
           processedRelatedHumans,
+          relatedHumanImageUrls,
           humanLocations,
+          museumsOnly,
           selectedYear,
+          portraitSize,
           animationProgress,
           fontSize,
           sizeMinPixels,
@@ -406,7 +451,7 @@ const layers = useMemo(() => {
 
   return layersArray;
 
-}, [selectedObject, selectedYear, showEvents, showHumans, showWorks, humanLocations, animationProgress, processedRelatedHumans, processedHumans, viewState.zoom, selectedLayerType,  militaryEvents]);
+}, [selectedObject, selectedYear, showEvents, showHumans, museumsOnly, humanLocations, animationProgress, processedRelatedHumans, relatedHumanImageUrls, processedHumans, viewState.zoom, portraitSize, selectedLayerType,  militaryEvents]);
 
   return (
   <div className="map-scene-root">
@@ -417,6 +462,7 @@ const layers = useMemo(() => {
             views={new MapView({repeat: false})}
             layers={layers}
             viewState={viewState}
+            onResize={setViewportSize}
             onViewStateChange={( obj :any) => {
               
               setViewState(
@@ -450,7 +496,7 @@ const layers = useMemo(() => {
             
 
             >
-            <Map
+            <MapLibreMap
               
               id="map"
               mapLib={maplibregl}
@@ -471,6 +517,7 @@ const layers = useMemo(() => {
         setIdentifierThreshold={setIdentifierThreshold}
         maxIdentifierThreshold={maxIdentifierThreshold}
       />
+    {legend && <Legend {...legend} />}
   </div>
   );
 };
