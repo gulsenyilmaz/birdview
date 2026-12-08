@@ -74,7 +74,7 @@ export function createHumanLayers({
         fontSettings: { buffer: 2, sdf: true },
         getText: d => (d.awarded ? "✨" : " ") + d.name + " ",// + "  (" + d.num_of_identifiers + ")",
         getPosition: d => [d.lonOffsetSource, d.latOffsetSource],
-        getSize: d =>  Math.pow((d.num_of_identifiers + 10) * 20 * d.age, 0.25) / 30,
+        getSize: d =>  Math.pow((d.num_of_identifiers + 15) * 20 * d.age, 0.25) / 30,
         getColor:  d => d.fillColor,
         sizeScale: fontSize,
         sizeMinPixels,

@@ -43,7 +43,7 @@ interface BottomTimelineSectionProps {
   
   // detailMode: boolean;
   filteredWorks: Work[];
-  filteredMilitaryEvents: MilitaryEvent[];
+  militaryEvents: MilitaryEvent[];
   filteredHumans: Human[];
 
   movements: Movement[];
@@ -76,7 +76,7 @@ const BottomTimelineSection: React.FC<BottomTimelineSectionProps> = ({
   windowRange,
   setWindowRange,
   filteredWorks,
-  filteredMilitaryEvents,
+  militaryEvents,
   filteredHumans,
   humanRelations,
   humanLocations,
@@ -104,7 +104,7 @@ const BottomTimelineSection: React.FC<BottomTimelineSectionProps> = ({
 }) => {
   const [showMovements, setShowMovements] = useState(false);
   const [showWorks, setShowWorks] = useState(true);
-  const [showCv, setShowCv] = useState(false);
+  const [showCv, setShowCv] = useState(true);
   const [showRelations, setShowRelations] = useState(false);
   const bottomPanelRef = useRef<HTMLDivElement>(null);
 
@@ -276,34 +276,37 @@ useLayoutEffect(() => {
     setShowHumans, setShowEvents,
   ]);
 
+  const showMilitaryEventTree = selectedMilitaryEvent != null && showEventDetails;
+
   return (
    
 
     <div className={`bottom-panel-slot ${
-            selectedObject ?"squeezed" : ""
+            showMilitaryEventTree ? "with-event-tree" : selectedObject ? "squeezed" : ""
         }`}
         style={museumsOnly ? { display: "none" } : undefined}
         >
           
-      <div className={`bottom-worklist-panel ${
+      <div className={`bottom-worklist-panel ${showMilitaryEventTree ? "event-tree-panel" : ""} ${
         (selectedHuman && showWorks) ||
-        (selectedMilitaryEvent && showEventDetails) ||
+        showMilitaryEventTree ||
         selectedLocation ? "open" : "hide"
       }`}>
-        <ContentTrack selectedYear={selectedYear} windowRange={windowRange}>
-          {selectedHuman && showWorks && <WorkList filteredWorks={filteredWorks} />}
-          {selectedMilitaryEvent && (
-            <MilitaryEventDetail
-              selectedYear={selectedYear}
-              militaryEvents={filteredMilitaryEvents}
-              setSelectedObject={setSelectedObject}
-              setShowEventDetails={setShowEventDetails}
-            />
-          )}
-          {selectedLocation && (
-            <HumanList humans={filteredHumans} setSelectedObject={setSelectedObject} />
-          )}
-        </ContentTrack>
+        {showMilitaryEventTree ? (
+          <MilitaryEventDetail
+            selectedYear={selectedYear}
+            militaryEvents={militaryEvents}
+            setSelectedObject={setSelectedObject}
+            setShowEventDetails={setShowEventDetails}
+          />
+        ) : (
+          <ContentTrack selectedYear={selectedYear} windowRange={windowRange}>
+            {selectedHuman && showWorks && <WorkList filteredWorks={filteredWorks} />}
+            {selectedLocation && (
+              <HumanList humans={filteredHumans} setSelectedObject={setSelectedObject} />
+            )}
+          </ContentTrack>
+        )}
       </div>
 
       <div className="bottom-panel" ref={bottomPanelRef}>

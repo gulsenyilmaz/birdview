@@ -275,6 +275,18 @@
   width: 79dvw;
 }
 
+.bottom-panel-slot.with-event-tree {
+  inset: 0;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+  z-index: 2100;
+}
+
+.bottom-panel-slot.with-event-tree .bottom-panel {
+  flex-shrink: 0;
+}
+
 .bottom-panel {
   bottom: 0;
 
@@ -318,6 +330,12 @@
 
 .bottom-worklist-panel.open {
   transform: translateX(0%);
+}
+
+.bottom-worklist-panel.event-tree-panel {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
 }
 
 

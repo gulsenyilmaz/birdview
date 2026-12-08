@@ -36,6 +36,19 @@ app.add_middleware(
 DB_PATH = os.getenv("DB_PATH", "birdview.db")
 
 
+def collection_membership_condition(collection_id: str | None) -> tuple[str, list[str]]:
+    collection_filter = "AND hc.collection_id = ?" if collection_id else ""
+    condition = f"""
+        EXISTS (
+            SELECT 1
+            FROM human_collection hc
+            WHERE hc.human_id = h.id
+            {collection_filter}
+        )
+    """
+    return condition, [collection_id] if collection_id else []
+
+
 @app.get("/humans")
 def get_humans(request: Request):
     qp = request.query_params
@@ -100,13 +113,10 @@ def get_humans(request: Request):
         """
         params.append(movement_id)
 
-    if collection_id:
-        base_query += """
-            AND h.id IN (
-                SELECT human_id FROM human_collection WHERE collection_id = ?
-            )
-        """
-        params.append(collection_id)
+    if collection_id or not human_id:
+        condition, collection_params = collection_membership_condition(collection_id)
+        base_query += f" AND {condition}"
+        params.extend(collection_params)
 
     if occupation_id:
         base_query += """
@@ -127,12 +137,6 @@ def get_humans(request: Request):
     if human_id:
         base_query += " AND h.id = ?"
         params.append(human_id)
-    else:
-        base_query += """ AND EXISTS (
-                        SELECT 1
-                        FROM human_collection hc
-                        WHERE hc.human_id = h.id
-                    )"""
 
     base_query += """
         ORDER BY city_id, h.birth_date  ASC"""
@@ -432,16 +436,17 @@ def get_movements(request: Request):
         SELECT 
            m.id, 
            m.name, 
-           COUNT(hm.human_id) AS count, 
+           COUNT(DISTINCT hm.human_id) AS count,
            COALESCE(m.inception, m.start_date) AS start_date,
            m.end_date,
            m.instance_label
         FROM human_movement hm
         INNER JOIN movements m ON hm.movement_id = m.id
+        INNER JOIN humans h ON hm.human_id = h.id
     """
 
-    params = []
-    conditions = []
+    collection_condition, params = collection_membership_condition(qp.get("collection_id"))
+    conditions = [collection_condition]
 
     if occupation_id:
         conditions.append("""
@@ -452,23 +457,14 @@ def get_movements(request: Request):
         params.append(occupation_id)
 
     if gender_id:
-        conditions.append("""
-            hm.human_id IN (
-                SELECT id FROM humans WHERE gender_id = ?
-            )
-        """)
+        conditions.append("h.gender_id = ?")
         params.append(gender_id)
 
     if nationality_id:
-        conditions.append("""
-            hm.human_id IN (
-                SELECT id FROM humans WHERE nationality_id = ?
-            )
-        """)
+        conditions.append("h.nationality_id = ?")
         params.append(nationality_id)
 
-    if conditions:
-        base_query += f" WHERE {' AND '.join(conditions)}"
+    base_query += f" WHERE {' AND '.join(conditions)}"
 
     base_query += """
         GROUP BY m.id,
@@ -502,13 +498,14 @@ def get_occupations(request: Request):
 
     base_query = """
         SELECT 
-           o.id, o.name, COUNT(ho.human_id) AS count
+           o.id, o.name, COUNT(DISTINCT ho.human_id) AS count
         FROM human_occupation ho
         INNER JOIN occupations o ON ho.occupation_id = o.id AND ho.is_primary = 1
+        INNER JOIN humans h ON ho.human_id = h.id
         
     """
-    params = []
-    conditions = []
+    collection_condition, params = collection_membership_condition(qp.get("collection_id"))
+    conditions = [collection_condition]
 
     if movement_id:
         conditions.append("""
@@ -519,23 +516,14 @@ def get_occupations(request: Request):
         params.append(movement_id)
 
     if gender_id:
-        conditions.append("""
-            ho.human_id IN (
-                SELECT id FROM humans WHERE gender_id = ?
-            )
-        """)
+        conditions.append("h.gender_id = ?")
         params.append(gender_id)
 
     if nationality_id:
-        conditions.append("""
-            ho.human_id IN (
-                SELECT id FROM humans WHERE nationality_id = ?
-            )
-        """)
+        conditions.append("h.nationality_id = ?")
         params.append(nationality_id)
 
-    if conditions:
-        base_query += f" WHERE {' AND '.join(conditions)}"
+    base_query += f" WHERE {' AND '.join(conditions)}"
 
     base_query += """
         GROUP BY ho.occupation_id
@@ -571,8 +559,8 @@ def get_genders(request: Request):
        
         
     """
-    params = []
-    conditions = []
+    collection_condition, params = collection_membership_condition(qp.get("collection_id"))
+    conditions = [collection_condition]
 
     if movement_id:
         conditions.append("""
@@ -598,8 +586,7 @@ def get_genders(request: Request):
         """)
         params.append(nationality_id)
 
-    if conditions:
-        base_query += f" WHERE {' AND '.join(conditions)}"
+    base_query += f" WHERE {' AND '.join(conditions)}"
 
     base_query += """
         GROUP BY h.gender_id
@@ -633,8 +620,8 @@ def get_nationalities(request: Request):
         INNER JOIN humans h ON h.nationality_id = n.id
         
     """
-    params = []
-    conditions = []
+    collection_condition, params = collection_membership_condition(qp.get("collection_id"))
+    conditions = [collection_condition]
 
     if movement_id:
         conditions.append("""
@@ -662,8 +649,7 @@ def get_nationalities(request: Request):
 
     
 
-    if conditions:
-        base_query += f" WHERE {' AND '.join(conditions)}"
+    base_query += f" WHERE {' AND '.join(conditions)}"
 
     base_query += """
         GROUP BY n.id
@@ -692,9 +678,10 @@ def get_collections(request: Request):
 
     base_query = """
        SELECT 
-           c.id, c.name, COUNT(hc.human_id) AS count
+           c.id, c.name, COUNT(DISTINCT hc.human_id) AS count
         FROM human_collection hc
         INNER JOIN collections c ON hc.collection_id = c.id
+        INNER JOIN humans h ON hc.human_id = h.id
         
     """
     params = []
@@ -717,19 +704,11 @@ def get_collections(request: Request):
         params.append(occupation_id)
 
     if gender_id:
-        conditions.append("""
-            h.id IN (
-                SELECT id FROM humans WHERE gender_id = ?
-            )
-        """)
+        conditions.append("h.gender_id = ?")
         params.append(gender_id)
     
     if nationality_id:
-        conditions.append("""
-            h.id IN (
-                SELECT id FROM humans WHERE nationality_id = ?
-            )
-        """)
+        conditions.append("h.nationality_id = ?")
         params.append(nationality_id)
 
     if conditions:

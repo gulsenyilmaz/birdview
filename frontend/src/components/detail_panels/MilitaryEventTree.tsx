@@ -1,5 +1,5 @@
 import type { MilitaryEvent } from "../../entities/MilitaryEvent";
-import React, { useRef, useEffect, useState } from "react";
+import React, { useRef, useLayoutEffect, useMemo } from "react";
 import { getStatusColorForMilitaryEvents } from "../../utils/colorUtils";
 
 import * as d3 from "d3";
@@ -31,14 +31,8 @@ const MilitaryEventTree: React.FC<MilitaryEventTreeProps> = ({
   setSelectedObject
 }) => {
   
-  const [militaryEventsTree, setMilitaryEventsTree] = useState<EventNode>({ id: 0, name: "Root", children: [] });
-  const [maxNumberOfNodesAtDepth, setMaxNumberOfNodesAtDepth] = useState<number>(0);
-  const [maxNumberDepth, setMaxNumbeDepth] = useState<number>(0);
-
-    
-  useEffect(() => {
+  const militaryEventsTree = useMemo(() => {
     const map = new Map<number, EventNode>();
-    const mapDepthLevel = new Map<number, number>();
 
     const defineStatus = (me: MilitaryEvent, y: number) => {
         const s = me.start_date;
@@ -52,8 +46,6 @@ const MilitaryEventTree: React.FC<MilitaryEventTreeProps> = ({
 
     militaryEvents.forEach(ev => {
       map.set(ev.id, { id: ev.id, name: ev.name, isLeaf:true, index:0, start_date:ev.start_date, end_date:ev.end_date, descendant_count:ev.descendant_count, status:defineStatus(ev, selectedYear), me:ev ,children: [] });
-      const dLevel_count = mapDepthLevel.get(ev.depth_level) || 0;
-      mapDepthLevel.set(ev.depth_level, dLevel_count + 1);
     });
 
     const root: EventNode = { id: 0, name: "Root", isLeaf:false, children: [] };
@@ -70,54 +62,26 @@ const MilitaryEventTree: React.FC<MilitaryEventTreeProps> = ({
       node.index = parentNode.children!.length - 1;
       parentNode.isLeaf = false;
     });
-    setMaxNumberOfNodesAtDepth(Math.max(...Array.from(mapDepthLevel.values())));
-    setMaxNumbeDepth(Math.max(...Array.from(mapDepthLevel.keys())))
-    setMilitaryEventsTree(root.children![0] || root);
-
+    return root.children?.[0];
   }, [militaryEvents, selectedYear]);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!militaryEventsTree || !svgRef.current) return;
   
     const svg = d3.select(svgRef.current);
     svg.selectAll("*").remove();
 
-    const dx = (700/maxNumberOfNodesAtDepth)<8?8:(700/maxNumberOfNodesAtDepth);
-    const dy = 700/maxNumberDepth;
-
-    const root = d3.hierarchy<EventNode>(militaryEventsTree as EventNode);
-    const treeLayout = d3.tree<EventNode>().nodeSize([dx, dy]);
-    treeLayout(root);
-
-  
+    const hierarchy = d3.hierarchy(militaryEventsTree);
+    const columnSpacing = Math.min(180, Math.max(85, 640 / Math.max(1, hierarchy.height)));
+    const root = d3.tree<EventNode>().nodeSize([22, columnSpacing])(hierarchy);
     const nodes = root.descendants();
-    const xs = nodes.map((d) => d.x ?? 0);
-    const ys = nodes.map((d) => d.y ?? 0);
-
-    const xMin = Math.min(...xs);
-    const xMax = Math.max(...xs);
-    const yMin = Math.min(...ys);
-    const yMax = Math.max(...ys);
-
-    // padding
-    const paddingX = 50;
-    const paddingY = 50;
-
-    const autoWidth = (xMax - xMin) + paddingX;
-    const autoHeight = (yMax - yMin) + dy;
-
-
-    svg.attr("width", autoHeight).attr("height", autoWidth);
-
 
     const g = svg
       .append("g")
       .attr("stroke-linejoin", "round")
       .attr("stroke-width", 3)
-      .attr("transform", `translate(${paddingY+100},${paddingX-xMin})`)
-      .attr("style", "max-width:100%; height: auto; height: intrinsic;")
       .attr("font-family", "sans-serif")
       .attr("font-size", 10);
   
@@ -154,6 +118,8 @@ const MilitaryEventTree: React.FC<MilitaryEventTreeProps> = ({
       .append("circle")
       .attr("r", 5)
       .attr("fill", (d) => getStatusColorForMilitaryEvents(d.data.status))
+
+    node.append("title").text(d => d.data.name);
       
     node.append("text")
         .attr("dy", "1.6em")
@@ -174,7 +140,7 @@ const MilitaryEventTree: React.FC<MilitaryEventTreeProps> = ({
           text.each(function(d) {
             const self = d3.select(this);
             const textLength = (self.node() as SVGTextElement).getComputedTextLength();
-            const availableWidth = d.data.isLeaf ? dy : dy-20; 
+            const availableWidth = d.data.isLeaf ? columnSpacing : columnSpacing - 20;
 
             if (textLength > availableWidth) {
               let truncatedText = d.data.name.toLocaleUpperCase();
@@ -186,16 +152,19 @@ const MilitaryEventTree: React.FC<MilitaryEventTreeProps> = ({
           }); 
         });
 
-}, [militaryEventsTree, selectedYear, setSelectedObject]);
+    const bounds = g.node()?.getBBox();
+    if (bounds) {
+      const padding = 10;
+      const width = Math.ceil(bounds.width + padding * 2);
+      const height = Math.ceil(bounds.height + padding * 2);
+      svg
+        .attr("viewBox", `${bounds.x - padding} ${bounds.y - padding} ${width} ${height}`)
+        .attr("width", width)
+        .attr("height", height);
+    }
+  }, [militaryEventsTree, setSelectedObject]);
 
-
-  return (
-  
-      <div style={{ width:"100%" }}>
-        <svg ref={svgRef} />
-      </div>
-  
-);
+  return militaryEventsTree ? <svg className="military_event_tree" ref={svgRef} /> : null;
 };
 
 export default MilitaryEventTree;

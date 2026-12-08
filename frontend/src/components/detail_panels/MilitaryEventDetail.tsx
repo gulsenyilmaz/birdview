@@ -1,7 +1,7 @@
 import type { MilitaryEvent } from "../../entities/MilitaryEvent";
 // import MilitaryEventBox from '../components/MilitaryEventBox';
-import MilitaryEventTreeHorizontal from './MilitaryEventTreeHorizontal';
 import './MilitaryEventDetail.css';
+import MilitaryEventTreeRadial from "./MilitaryEventTreeRadial";
 
 
 
@@ -29,13 +29,16 @@ const MilitaryEventDetail: React.FC<MilitaryEventDetailProps> = ({
               militaryEvent={selectedMilitaryEvent} 
           />
       </div> */}
-      <div className="military_event_tree_box">
-        <button
+      <button
+        type="button"
         className="detail-close"
+        aria-label="Close military event tree"
         onClick={() => setShowEventDetails(false)}
-      > ✕
+      >
+        ✕
       </button>
-         <MilitaryEventTreeHorizontal
+      <div className="military_event_tree_box">
+         <MilitaryEventTreeRadial
               selectedYear={selectedYear}
               militaryEvents={militaryEvents}
               setSelectedObject = {setSelectedObject}

@@ -20,6 +20,7 @@ interface MapControlsProps {
   setColorFilterType: (value: MapColorType) => void;
 
   identifierThreshold: number;
+  effectiveIdentifierThreshold: number;
   setIdentifierThreshold: (value: number) => void;
   maxIdentifierThreshold: number;
 }
@@ -51,6 +52,7 @@ const MapControls: React.FC<MapControlsProps> = ({
   colorFilterType,
   setColorFilterType,
   identifierThreshold,
+  effectiveIdentifierThreshold,
   setIdentifierThreshold,
   maxIdentifierThreshold,
 }) => {
@@ -145,7 +147,7 @@ const MapControls: React.FC<MapControlsProps> = ({
 
               <label
                 className="map-prominence-control"
-                title="Higher thresholds show fewer people, based on external identifier counts. People born before 1700 are always included."
+                title="Sets the threshold for the zoomed-out map. The displayed threshold decreases as you zoom in. People born before 1700 are always included."
               >
                 <span className="map-control-label">Prominence</span>
 
@@ -156,14 +158,14 @@ const MapControls: React.FC<MapControlsProps> = ({
                   step={1}
                   value={identifierThreshold}
                   tabIndex={isOpen ? 0 : -1}
-                  aria-label="Prominence threshold"
+                  aria-label="Prominence threshold when zoomed out"
                   onChange={(event) =>
                     setIdentifierThreshold(event.target.valueAsNumber)
                   }
                 />
 
                 <span className="map-prominence-value">
-                  &gt; {identifierThreshold}
+                  {effectiveIdentifierThreshold === 0 ? "Off" : `> ${effectiveIdentifierThreshold}`}
                 </span>
               </label>
             </>

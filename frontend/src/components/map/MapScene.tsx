@@ -50,6 +50,8 @@ type ViewStateType = {
 
 
 const MOVEMENT_DURATION = 1400;
+const PROMINENCE_FADE_START_ZOOM = 3;
+const PROMINENCE_FADE_END_ZOOM = 8;
 
 const INITIAL_VIEW_STATE: ViewStateType = {
   latitude: 20,
@@ -147,22 +149,34 @@ const MapScene: React.FC<MapSceneProps> = ({
 
 
 
-  // Slider en az 100'e, veride daha büyük değer varsa o değere uzanır.
-  // Kişi listesi değiştiğinde mevcut slider değeri aralık dışında kalmaz.
-  const maxIdentifierThreshold = useMemo(
+  const maxHumanIdentifiers = useMemo(
     () =>
       humans.reduce(
         (maximum, human) =>
           Math.max(maximum, human.num_of_identifiers ?? 0),
-        Math.max(100, identifierThreshold)
+        0
       ),
-    [humans, identifierThreshold]
+    [humans]
   );
+  // Slider en az 100'e uzanır ve kullanıcının seçtiği değeri kapsar.
+  const maxIdentifierThreshold = Math.max(100, identifierThreshold, maxHumanIdentifiers);
+  const zoomThresholdFactor = Math.max(0, Math.min(1,
+    (PROMINENCE_FADE_END_ZOOM - viewState.zoom) /
+      (PROMINENCE_FADE_END_ZOOM - PROMINENCE_FADE_START_ZOOM)
+  ));
+  const effectiveIdentifierThreshold =
+    humans.length > 0 && humans.length < 100 && maxHumanIdentifiers <= identifierThreshold
+      ? 0
+      : Math.ceil(identifierThreshold * zoomThresholdFactor);
 
 
   useEffect(() => {
     if(showHumans){
-      const enrichedHumans: HumanEnriched[] = humans.filter(h => h.birth_date<1700 || (h.num_of_identifiers ?? 0) > identifierThreshold).map((h) => {
+      const enrichedHumans: HumanEnriched[] = humans.filter(h =>
+        effectiveIdentifierThreshold === 0 ||
+        h.birth_date < 1700 ||
+        (h.num_of_identifiers ?? 0) > effectiveIdentifierThreshold
+      ).map((h) => {
           const age = selectedYear - h.birth_date;
           const seed = h.id % 10;
           let fillColor: [number, number, number, number];
@@ -202,7 +216,7 @@ const MapScene: React.FC<MapSceneProps> = ({
         setProcessedHumans(enrichedHumans);
       }
 
-  }, [showHumans, humans, selectedYear, colorFilterType, viewState.zoom,identifierThreshold]);
+  }, [showHumans, humans, selectedYear, colorFilterType, viewState.zoom, effectiveIdentifierThreshold]);
 
   const portraitSize = Math.min(64, 28 + Math.max(0, viewState.zoom - 1) * 8);
   const processedRelatedHumans = useMemo<RelatedHumanEnriched[]>(() => {
@@ -514,6 +528,7 @@ const layers = useMemo(() => {
         colorFilterType={colorFilterType}
         setColorFilterType={setColorFilterType}
         identifierThreshold={identifierThreshold}
+        effectiveIdentifierThreshold={effectiveIdentifierThreshold}
         setIdentifierThreshold={setIdentifierThreshold}
         maxIdentifierThreshold={maxIdentifierThreshold}
       />

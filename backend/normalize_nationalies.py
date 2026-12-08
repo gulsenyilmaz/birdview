@@ -1,6 +1,10 @@
-import pandas as pd
+import argparse
+import csv
 import sqlite3
-import csv  
+from collections import defaultdict
+from contextlib import closing
+from pathlib import Path
+
 from entities.Human import Human
 from entities.Nationality import Nationality
 
@@ -45,50 +49,99 @@ def list_nationalities():
         conn.close()
 
 
-def load_nationalities_mapping(file_path):
+def read_nationality_mapping(file_path, nationality_names):
+    ids_by_name = defaultdict(list)
+    for nationality_id, name in nationality_names.items():
+        ids_by_name[name].append(nationality_id)
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    mapping = {}
+    with open(file_path, newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file, strict=True)
+        if not {"name", "migration_id"}.issubset(reader.fieldnames or []):
+            raise ValueError("CSV must have name and migration_id columns.")
 
-    df = pd.read_csv(file_path, low_memory=False)
-    with open(OUTPUT_CSV, mode="w", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
-        writer.writerow(["id", "name", "migration_id"])
-   
-        for row in df.itertuples(index=False, name="NationalityRow"):
-            id = row.id
-            name = row.name
-            migration_id = row.migration_id if not pd.isna(row.migration_id) else None
-            if migration_id is not None:     
-                nation = Nationality(name=name, cursor=cursor, w=writer)   
-                if nation.id is None:
-                    log_results(writer, id, name, f"❌ Nationality with this name is not found")
-                    continue
+        for row in reader:
+            line = reader.line_num
+            if None in row or None in row.values():
+                raise ValueError(f"CSV line {line}: unexpected number of columns.")
 
-                log_results(writer, id, name, f"✅ Nationality with this name is found with id {nation.id}")
-               
-                
-                cursor.execute(
-                    """SELECT id, name
-                    FROM humans 
-                    WHERE nationality_id == ?;""", (nation.id,)
-                )
-                results = cursor.fetchall()
-                human_rows = [dict(row) for row in results]
-                if not human_rows:
-                    log_results(writer, id, name, "❌ Human with this nationality not found")
-                    continue
-                for human_row in human_rows:
-                    
-                    human = Human(id=human_row["id"], cursor=cursor, w=writer)
-                    if human.id is not None:
-                        log_results(writer, human.id, human.name, f"✅ Human with {name} nationality is found")
-                        human.update({"nationality_id": int(migration_id)})
-                conn.commit()
+            migration_id = row["migration_id"].strip()
+            if not migration_id:
+                continue
 
-        
-    conn.close()
+            name = row["name"]
+            source_id_text = row.get("id", "").strip()
+            if source_id_text:
+                if not source_id_text.isascii() or not source_id_text.isdecimal():
+                    raise ValueError(f"CSV line {line}: invalid source id {source_id_text!r}.")
+                source_id = int(source_id_text)
+                if source_id not in nationality_names or nationality_names[source_id] != name:
+                    raise ValueError(f"CSV line {line}: source id {source_id} does not match {name!r}.")
+            else:
+                matches = ids_by_name[name]
+                if len(matches) != 1:
+                    raise ValueError(f"CSV line {line}: expected one nationality named {name!r}.")
+                source_id = matches[0]
+
+            if not migration_id.isascii() or not migration_id.isdecimal():
+                raise ValueError(f"CSV line {line}: invalid migration_id {migration_id!r}.")
+            target_id = int(migration_id)
+            if target_id not in nationality_names:
+                raise ValueError(f"CSV line {line}: migration_id {target_id} does not exist.")
+            if source_id in mapping:
+                raise ValueError(f"CSV line {line}: duplicate source id {source_id} ({name}).")
+
+            mapping[source_id] = target_id
+
+    changes = {source: target for source, target in mapping.items() if source != target}
+    for source, target in changes.items():
+        if target in changes:
+            raise ValueError(
+                f"Chained mapping: {source} maps to {target}, which maps to {changes[target]}. "
+                "Use the final target directly."
+            )
+
+    return changes
+
+
+def load_nationalities_mapping(file_path, *, apply=False):
+    db_path = Path(__file__).resolve().parent / DB_PATH
+    mode = "rw" if apply else "ro"
+    with closing(sqlite3.connect(f"{db_path.as_uri()}?mode={mode}", uri=True)) as conn, conn:
+        if apply:
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("BEGIN IMMEDIATE")
+        else:
+            conn.execute("BEGIN")
+
+        nationality_names = dict(conn.execute("SELECT id, name FROM nationalities"))
+        mapping = read_nationality_mapping(file_path, nationality_names)
+        counts = dict(
+            conn.execute("SELECT nationality_id, COUNT(*) FROM humans GROUP BY nationality_id")
+        )
+
+        if apply and mapping:
+            conn.execute(
+                """CREATE TEMP TABLE nationality_migration (
+                    source_id INTEGER PRIMARY KEY,
+                    target_id INTEGER NOT NULL
+                )"""
+            )
+            conn.executemany("INSERT INTO nationality_migration VALUES (?, ?)", mapping.items())
+            conn.execute(
+                """UPDATE humans
+                SET nationality_id = migration.target_id
+                FROM nationality_migration AS migration
+                WHERE humans.nationality_id = migration.source_id"""
+            )
+
+    for source_id, target_id in mapping.items():
+        print(
+            f"{nationality_names[source_id]} ({source_id}) -> "
+            f"{nationality_names[target_id]} ({target_id}): {counts.get(source_id, 0)} people"
+        )
+    total = sum(counts.get(source_id, 0) for source_id in mapping)
+    print(f"{'Applied' if apply else 'Preview'}: {len(mapping)} mappings, {total} people.")
 
 
 def delete_nationalities_unused():
@@ -210,15 +263,24 @@ def update_parents_nationality():
 
 
 if __name__ == "__main__":
-    # delete_nationalities_unused()
-    # list_nationalities()
+    parser = argparse.ArgumentParser(description="List nationalities or preview a nationality migration.")
+    parser.add_argument(
+        "--mapping",
+        nargs="?",
+        type=Path,
+        const=Path(__file__).resolve().parent / "data" / "migrate.csv",
+        metavar="CSV",
+        help="Preview a mapping CSV (default: data/migrate.csv when no path is supplied).",
+    )
+    parser.add_argument("--apply", action="store_true", help="Apply the validated mapping to the database.")
+    args = parser.parse_args()
 
-    # load_nationalities_mapping("migrate.csv")
-
-    #filter_nationality()
-
-    #update_parents_nationality()
-
-    # delete_nationalities_unused()
-
-    list_nationalities()
+    if args.mapping is None:
+        if args.apply:
+            parser.error("--apply requires --mapping")
+        list_nationalities()
+    else:
+        try:
+            load_nationalities_mapping(args.mapping, apply=args.apply)
+        except (OSError, ValueError, csv.Error, sqlite3.Error) as error:
+            parser.exit(1, f"Migration failed: {error}\n")

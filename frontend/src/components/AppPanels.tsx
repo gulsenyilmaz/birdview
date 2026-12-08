@@ -240,7 +240,7 @@ useEffect(() => {
       </div>
 
       <div className="top-panel">
-       <DescriptionBanner
+        <DescriptionBanner
             humans={filteredHumans}
             selectedMovement={selectedMovement}
             selectedOccupation={selectedOccupation}

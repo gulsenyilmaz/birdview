@@ -1,6 +1,6 @@
 import "./App.css"; // Import your CSS file
 import LoadingOverlay from './components/LoadingOverlay'
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 
 import { getRelationshipFilterKey, type RelatedHuman } from "./entities/RelatedHuman";
 import { getCvLocationFilterKey } from "./entities/Location";
@@ -22,6 +22,7 @@ import AppPanels from "./components/AppPanels";
 import MapScene from "./components/map/MapScene";
 
 const noHiddenLegendTypes: ReadonlySet<string> = new Set();
+const defaultWindowRange: [number, number] = [0, 2026];
 
 function App() {
   
@@ -39,9 +40,19 @@ function App() {
   const [selectedNationality, setSelectedNationality] = useState<Nationality| null>(null);
   const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null);
 
-  const defaultWindowRange:[number, number] = [0, 2026];
-  
-  const [windowRange, setWindowRange] = useState<[number, number]>(defaultWindowRange);
+  const [overviewWindowRange, setOverviewWindowRange] = useState(defaultWindowRange);
+  const [detailWindowRange, setDetailWindowRange] = useState(defaultWindowRange);
+  const windowRange = detailMode ? detailWindowRange : overviewWindowRange;
+  const setWindowRange = detailMode ? setDetailWindowRange : setOverviewWindowRange;
+  const overviewFilters = [
+    selectedOccupation?.id,
+    selectedGender?.id,
+    selectedNationality?.id,
+    selectedCollection?.id,
+  ];
+  const overviewFilterKey = overviewFilters.join(":");
+  const hasOverviewFilters = overviewFilters.some(id => id != null);
+  const overviewRangeFilter = useRef<{ key: string; autoFit: boolean } | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]); 
   const [humanRelations, setHumanRelations] = useState<RelatedHuman[]>([]);
   const [hiddenLegendTypesByPerson, setHiddenLegendTypesByPerson] = useState(
@@ -149,60 +160,48 @@ function App() {
 
 
   useEffect(() => {
-    let nextRange: [number, number] | null = null;
+    if (detailMode) {
+      // Keep the overview window when its data reloads after closing a detail.
+      if (overviewRangeFilter.current) overviewRangeFilter.current.autoFit = false;
+      return;
+    }
 
-    if (!selectedObject && !selectedOccupation && !selectedGender && !selectedNationality && !selectedCollection) {
+    if (overviewRangeFilter.current?.key !== overviewFilterKey) {
+      overviewRangeFilter.current = { key: overviewFilterKey, autoFit: hasOverviewFilters };
+      if (!hasOverviewFilters) setOverviewWindowRange(defaultWindowRange);
+    }
 
-      nextRange = defaultWindowRange;
-
-    } else if (selectedHuman) {
-
-      nextRange = humanLayer.fullRange;
-      
-    } else if (selectedLocation) {
-
+    if (overviewRangeFilter.current.autoFit) {
       setShowHumans(true);
-      nextRange = humanLayer.fullRange;
+      setOverviewWindowRange(humanLayer.fullRange);
+    }
+  }, [detailMode, overviewFilterKey, hasOverviewFilters, humanLayer.fullRange]);
 
+  useEffect(() => {
+    if (!detailMode) return;
+
+    if (selectedHuman) {
+      setDetailWindowRange(humanLayer.fullRange);
+    } else if (selectedLocation) {
+      setShowHumans(true);
+      setDetailWindowRange(humanLayer.fullRange);
     } else if (selectedMilitaryEvent) {
-
       setShowEventDetails(true);
-      nextRange = militaryLayer.fullRange;
-
+      setDetailWindowRange(militaryLayer.fullRange);
     } else if (selectedMovement) {
-
-      nextRange = [
+      setDetailWindowRange([
         selectedMovement.start_date ?? humanLayer.fullRange[0],
         selectedMovement.end_date ?? humanLayer.fullRange[1],
-      ];
-
-    }
-    else if (selectedOccupation || selectedGender || selectedNationality || selectedCollection) {
-
-      setShowHumans(true);
-      nextRange = humanLayer.fullRange;
-
-    }
-
-    if (nextRange && (windowRange[0] !== nextRange[0] || windowRange[1] !== nextRange[1])) {
-
-      setWindowRange(nextRange);
-
+      ]);
     }
   }, [
-    selectedObject,
+    detailMode,
     selectedHuman,
     selectedLocation,
     selectedMilitaryEvent,
     selectedMovement,
-    selectedOccupation,
-    selectedGender,
-    selectedNationality,
-    selectedCollection,
-    activeFullRange,
     humanLayer.fullRange,
     militaryLayer.fullRange,
-    
   ]);
 
   return (
@@ -309,7 +308,7 @@ function App() {
               // showDisasters={showDisasters}
               // setShowDisasters={setShowDisasters}
               filteredWorks={workLayer.filteredWorks}
-              filteredMilitaryEvents={militaryLayer.filteredMilitaryEvents}
+              militaryEvents={militaryLayer.militaryEvents}
               workCounts={workLayer.workCounts}
               humanAliveCounts={humanLayer.aliveCounts}
               militaryEventCounts={militaryLayer.eventCounts}

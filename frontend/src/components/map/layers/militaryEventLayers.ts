@@ -110,7 +110,7 @@ export function createMilitaryEventLayers({
       data: labeledEvents,
       characterSet: "auto",
       fontSettings: { buffer: 8, sdf: true },
-      getText: d => d.name.toLocaleUpperCase(),
+      getText: d => d.name,
       getPosition: d => [d.lon, d.lat],
       getColor: [80, 80, 50, 250],
       getSize: d => Math.log2(d.descendant_count + 32) / 10,
