@@ -549,7 +549,7 @@ class Human(BaseEntity):
                     }
                 )
 
-    def add_collection(self, collection_id, source_id):
+    def add_collection(self, collection_id, source_id, url=None):
 
         if not collection_id:
             self.log_results("❌ Failed to fetch collection_id")
@@ -575,7 +575,7 @@ class Human(BaseEntity):
 
         if human_collection_database_entity.id:
             human_collection_database_entity.update(
-                {"source_id": source_id}
+                {"source_id": source_id, "url": url}
             )
             return
        
@@ -583,7 +583,8 @@ class Human(BaseEntity):
             {
                 "human_id": self.id,
                 "collection_id": collection_database_entity.id,
-                "source_id": source_id
+                "source_id": source_id,
+                "url": url      
             }
         )
 
@@ -612,7 +613,7 @@ class Human(BaseEntity):
     def save_from_wikidata(self, qid):
 
         if not qid:
-            # self.log_results("", "", f"❌ {self.name}: qid id not given")
+            self.log_results(f"❌ {self.name}: qid id not given")
             return
         
         self.qid = qid
@@ -626,8 +627,8 @@ class Human(BaseEntity):
                 detail=f"Wikidata fetch failed: {str(e)}"
             )
         
-        if human_wiki_entity.instance_qid != "Q5":
-            self.log_results("", "", f"❌ {self.name} is not human")
+        if human_wiki_entity.instance_qid not in ["Q5","Q21070568","Q113371917","Q20643955"]:
+            self.log_results(f"❌ {self.name} is not human")
             return
 
         self.set_data(

@@ -29,7 +29,7 @@ import { createSelectedHumanLayers } from "./layers/selectedHumanLayers"
 
 
 import { getColorForGender, getColorForAge, getColorForLabel } from "../../utils/colorUtils";
-import { computeBounds, findHumanLocationAtYear, offsetFibonacciPosition } from "../../utils/locationUtils"
+import { computeBounds, findHumanLocationAtYear, offsetSpiralPositionWithSpacing } from "../../utils/locationUtils"
 
 import {
   createHumanMoves,
@@ -172,6 +172,7 @@ const MapScene: React.FC<MapSceneProps> = ({
 
   useEffect(() => {
     if(showHumans){
+      const viewport = new WebMercatorViewport({ ...viewState, ...viewportSize });
       const enrichedHumans: HumanEnriched[] = humans.filter(h =>
         effectiveIdentifierThreshold === 0 ||
         h.birth_date < 1700 ||
@@ -181,7 +182,9 @@ const MapScene: React.FC<MapSceneProps> = ({
           const seed = h.id % 10;
           let fillColor: [number, number, number, number];
           let fillTColor: [number, number, number, number];
-          let [lonOffsetSource, latOffsetSource] = offsetFibonacciPosition(h.lon, h.lat, age, viewState.zoom, h.city_index || 0);
+          const [lonOffsetSource, latOffsetSource] = offsetSpiralPositionWithSpacing(
+            h.lon, h.lat, age, viewport, h.city_index,
+          );
           let lonOffsetTarget = lonOffsetSource + seed;
           let latOffsetTarget = latOffsetSource + seed;
           
@@ -216,7 +219,7 @@ const MapScene: React.FC<MapSceneProps> = ({
         setProcessedHumans(enrichedHumans);
       }
 
-  }, [showHumans, humans, selectedYear, colorFilterType, viewState.zoom, effectiveIdentifierThreshold]);
+  }, [showHumans, humans, selectedYear, colorFilterType, viewState, viewportSize, effectiveIdentifierThreshold]);
 
   const portraitSize = Math.min(64, 28 + Math.max(0, viewState.zoom - 1) * 8);
   const processedRelatedHumans = useMemo<RelatedHumanEnriched[]>(() => {

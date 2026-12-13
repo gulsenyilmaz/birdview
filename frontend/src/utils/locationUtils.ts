@@ -1,4 +1,5 @@
 import type { Location as HumanLocation } from "../entities/Location";
+import type { WebMercatorViewport } from "@deck.gl/core";
 
 interface Location {
   lon: number;
@@ -110,12 +111,34 @@ export function offsetFibonacciPosition(
 
 
   
-  const radiusY = 0.014*age ;
-  const radiusX = 0.02*age;
+  const radiusY = 0.03*age/zoom ;
+  const radiusX = 0.03*age/zoom;
   const newLon = lon + radiusX * Math.cos(angle);
   const newLat = lat + radiusY * Math.sin(angle);
 
   return [newLon, newLat];
+}
+
+export function offsetSpiralPositionWithSpacing(
+  lon: number,
+  lat: number,
+  age: number,
+  viewport: WebMercatorViewport,
+  cityIndex = 0,
+): [number, number] {
+  const anchor = offsetFibonacciPosition(lon, lat, age, viewport.zoom || 1, Math.min(cityIndex, 1));
+  if (cityIndex <= 1) return anchor;
+
+  const index = cityIndex - 1;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const angle = (index - 1) * goldenAngle - Math.PI / 2;
+  const radius = (280 / viewport.zoom) * Math.sqrt(index);
+  const [x, y] = viewport.project(anchor);
+  const [offsetLon, offsetLat] = viewport.unproject([
+    x + radius * Math.cos(angle),
+    y + radius * Math.sin(angle),
+  ]);
+  return [offsetLon, offsetLat];
 }
 
 export function offsetCircularPosition(lon:number, lat:number, index:number, totalAtThisPoint = 100) {

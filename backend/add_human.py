@@ -1,13 +1,15 @@
-import sqlite3
 import csv
+import re
+import sqlite3
+from contextlib import closing
 
 from entities.Human import Human
 from dataparsers.HumanFromWikidata import HumanFromWikidata
 
 
-OUTPUT_CSV = "ssm_artist_report.csv"
+OUTPUT_CSV = "life_in_uk_humans.csv"
 DB_PATH = "birdview.db"
-SSM_COLLECTION_ID = 8
+LIFE_IN_UK_COLLECTION_ID = 9
 
 
 def log_results(w, source_id, name, qid, is_human):
@@ -15,147 +17,107 @@ def log_results(w, source_id, name, qid, is_human):
     print(f"🎨 {source_id}, {name}, {qid}, {is_human}")
 
 def add_humans(file_path):
+    with (
+        closing(sqlite3.connect(DB_PATH)) as conn,
+        open(file_path, newline="", encoding="utf-8-sig") as input_file,
+    ):
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        cursor = conn.cursor()
+        reader = csv.DictReader(input_file)
+        required_columns = {"record_id", "type", "title", "qid", "scope_reference_url"}
+        missing_columns = required_columns.difference(reader.fieldnames or [])
+        if missing_columns:
+            raise ValueError(f"Missing CSV columns: {', '.join(sorted(missing_columns))}")
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    cursor = conn.cursor()
-
-    with open(
-        OUTPUT_CSV,
-        mode="w",
-        newline="",
-        encoding="utf-8"
-    ) as output_file:
-
-        writer = csv.writer(output_file)
-
-        writer.writerow([
-            "source_id",
-            "name",
-            "qid",
-            "is_human"
-        ])
-
-        with open(
-            file_path,
-            mode="r",
-            newline="",
-            encoding="utf-8-sig"
-        ) as input_file:
-
-            reader = csv.DictReader(input_file)
+        with open(OUTPUT_CSV, "w", newline="", encoding="utf-8") as output_file:
+            writer = csv.writer(output_file)
+            writer.writerow(["human_id", "name", "qid", "type", "record_id", "status", "error"])
 
             for row in reader:
-
-                source_id = (row.get("source_id") or "").strip()
-                human_id = (row.get("birdview_id") or "").strip()
-                name = (row.get("name") or "").strip()
-                qid = (row.get("qid") or "").strip()
-                is_human = (row.get("is_human") or "").strip()
-
-                # -------------------------
-                # 1. BirdView ID zaten varsa
-                # -------------------------
-
-                if human_id:
-
-                    # CSV'de 123 veya 123.0 biçiminde olabilir
-                    human_id = int(float(human_id))
-
-                    human = Human(
-                        id=human_id,
-                        cursor=cursor,
-                        w=writer
-                    )
-
-                    human.add_collection(
-                        SSM_COLLECTION_ID,
-                        source_id
-                    )
-
-                    log_results(
-                        writer,
-                        source_id,
-                        human.name,
-                        human.qid,
-                        1
-                    )
-
-                    conn.commit()
+                record_type = (row["type"] or "").strip()
+                if record_type != "person":
                     continue
 
-                # -------------------------
-                # 2. QID varsa
-                # -------------------------
+                name = row["title"]
+                qid = (row["qid"] or "").strip()
+                record_id = (row["record_id"] or "").strip()
+                url = (row["scope_reference_url"] or "").strip() or None
 
-                if qid.startswith("Q"):
+                if not qid:
+                    writer.writerow(["", name, qid, record_type, record_id, "skipped", "Missing QID"])
+                    continue
 
-                    human = Human(
-                        qid=qid,
-                        cursor=cursor,
-                        w=writer
-                    )
+                try:
+                    if not re.fullmatch(r"Q[1-9][0-9]*", qid):
+                        raise ValueError("Invalid QID")
+                    if not record_id:
+                        raise ValueError("Missing record_id")
 
-                    # QID var ama kişi BirdView'de henüz yok
-                    if human.id is None:
-
-                        try:
+                    with conn:
+                        human = Human(qid=qid, cursor=cursor)
+                        if human.id is None:
                             human.save_from_wikidata(qid)
+                        if human.id is None:
+                            raise RuntimeError("Wikidata import produced no human record")
 
-                        except Exception as e:
-                            print(f"❌ {name}: {e}")
-
-                            log_results(
-                                writer,
-                                source_id,
-                                name,
-                                qid,
-                                0
-                            )
-                            continue
-
-                    # Wikidata'dan ekleme de başarısız oldu
-                    if human.id is None:
-
-                        log_results(
-                            writer,
-                            source_id,
-                            name,
-                            qid,
-                            0
-                        )
-                        continue
-
-                    human.add_collection(
-                        SSM_COLLECTION_ID,
-                        source_id
-                    )
-
-                    log_results(
-                        writer,
-                        source_id,
-                        human.name,
-                        human.qid,
-                        1
-                    )
-
-                    conn.commit()
+                        human.add_collection(LIFE_IN_UK_COLLECTION_ID, record_id, url=url)
+                        membership = cursor.execute(
+                            """
+                            SELECT 1 FROM human_collection
+                            WHERE human_id = ? AND collection_id = ?
+                              AND source_id = ? AND url IS ?
+                            """,
+                            (human.id, LIFE_IN_UK_COLLECTION_ID, record_id, url),
+                        ).fetchone()
+                        if membership is None:
+                            raise RuntimeError("Collection membership was not saved")
+                except Exception as error:
+                    writer.writerow(["", name, qid, record_type, record_id, "error", str(error)])
                     continue
 
-                # -------------------------
-                # 3. Ne BirdView ID ne QID
-                # -------------------------
+                writer.writerow([human.id, human.name, qid, record_type, record_id, "saved", ""])
 
-                log_results(
-                    writer,
-                    source_id,
-                    name,
-                    "",
-                    is_human
-                )
+def add_human(p_qid, p_record_id, p_url=None):
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        cursor = conn.cursor()
 
-    conn.close()
+        qid = p_qid.strip()
+        record_id = p_record_id.strip()
+        url = (p_url or "").strip() or None
+
+        try:
+            if not re.fullmatch(r"Q[1-9][0-9]*", qid):
+                raise ValueError("Invalid QID")
+            if not record_id:
+                raise ValueError("Missing record_id")
+
+            with conn:
+                human = Human(qid=qid, cursor=cursor)
+                if human.id is None:
+                    human.save_from_wikidata(qid)
+                if human.id is None:
+                    raise RuntimeError("Wikidata import produced no human record")
+
+                human.add_collection(LIFE_IN_UK_COLLECTION_ID, record_id, url=url)
+                membership = cursor.execute(
+                    """
+                    SELECT 1 FROM human_collection
+                    WHERE human_id = ? AND collection_id = ?
+                    AND source_id = ? AND url IS ?
+                    """,
+                    (human.id, LIFE_IN_UK_COLLECTION_ID, record_id, url),
+                ).fetchone()
+                if membership is None:
+                    raise RuntimeError("Collection membership was not saved")
+        except Exception as error:
+            print(f"Error adding human: {error}")
+        finally:
+            conn.close()
+
+        
 
 
 def delete_human(human_id):
@@ -221,6 +183,7 @@ def add_relatives(qid):
 if __name__ == "__main__":
     
 
-    add_humans("ssm_artists.csv")
+    # add_humans("data/life-in-the-uk-history.csv")
+    add_human("Q43399","st-andrew", p_url="https://storage.googleapis.com/britizen-public/static/study-guide/document.pdf#page=16")
     
 
